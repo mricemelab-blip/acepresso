@@ -214,7 +214,7 @@ def index(req:Request):
 @app.get("/study")
 def study(req:Request):
     user(req)
-    return HTMLResponse((ROOT/"web"/"study.html").read_text("utf8"))
+    return HTMLResponse((ROOT/"web"/"study.html").read_text("utf8").replace("</body>", SURVEY_LINK+"</body>"))
 
 def role_access_page(current_role,expected_role):
     role_name={"student":"学员","leader":"组长","admin":"管理员"}.get(current_role,"其他账号")
@@ -253,7 +253,7 @@ def manage(req:Request):
     u=user(req,True)
     if not u:return RedirectResponse("/",status_code=303)
     if u["role"]!="admin":return role_access_page(u["role"],"管理员")
-    return HTMLResponse((ROOT/"web"/"manage.html").read_text("utf8"))
+    return HTMLResponse((ROOT/"web"/"manage.html").read_text("utf8").replace("</body>", ADMIN_SURVEY_LINK+"</body>"))
 
 @app.get("/teacher")
 def teacher(req:Request):
@@ -684,3 +684,86 @@ async def add_review(req:Request):
              comment=excluded.comment,updated_at=excluded.updated_at""",
              (sid,u["id"],day,score,comment,int(time.time())))
     return {"ok":True}
+
+# Closing survey: isolated table, existing authenticated roles.
+SURVEY_SKILLS=["职业边界","健康筛查","客户沟通","行为改变","功能解剖与生物力学","运动生理","体适能评估","IFT模型","抗阻训练","心肺训练","特殊人群","综合案例"]
+SURVEY_LEADER=["通知及时","组织学习","跟进进度","解决困难","专业讨论","鼓励参与","公平对待","履行职责"]
+SURVEY_COURSE=["内容系统性","知识讲解清晰度","实践价值","考试关联","案例质量","答疑支持","学习安排","工作台体验","教务服务"]
+def survey_table(c):
+    c.execute("CREATE TABLE IF NOT EXISTS closing_survey(user_id INTEGER PRIMARY KEY REFERENCES users(id),data TEXT NOT NULL,updated_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT '待联系')")
+@app.get("/survey")
+def survey_page(req:Request):
+    u=user(req,True)
+    if not u:return RedirectResponse("/",status_code=303)
+    return HTMLResponse(SURVEY_HTML)
+@app.get("/survey-admin")
+def survey_admin(req:Request):
+    u=user(req,True)
+    if not u:return RedirectResponse("/",status_code=303)
+    if u["role"]!="admin":return role_access_page(u["role"],"管理员")
+    return HTMLResponse(SURVEY_ADMIN)
+@app.get("/api/survey")
+def survey_get(req:Request):
+    u=user(req)
+    with db() as c:
+        survey_table(c)
+        row=c.execute("SELECT data FROM closing_survey WHERE user_id=?",(u["id"],)).fetchone()
+    return {"data":json.loads(row["data"]) if row else None,"skills":SURVEY_SKILLS,"leader":SURVEY_LEADER,"course":SURVEY_COURSE}
+@app.post("/api/survey")
+async def survey_post(req:Request):
+    u=user(req)
+    if u["role"] not in ("student","leader"):error(403,"请使用学员账号")
+    d=await payload(req,40000)
+    if not isinstance(d.get("leader_name"),str) or not 1<=len(d["leader_name"].strip())<=80:error(400,"请填写组长姓名")
+    for key,n,lo,hi in [("before",len(SURVEY_SKILLS),1,5),("after",len(SURVEY_SKILLS),1,5),("leader_scores",len(SURVEY_LEADER),0,5),("course_scores",len(SURVEY_COURSE),0,5)]:
+        a=d.get(key)
+        if not isinstance(a,list) or len(a)!=n or any(type(v)!=int or not lo<=v<=hi for v in a):error(400,"请完成评分")
+    for k,lo,hi in [("satisfaction",1,10),("nps",0,10)]:
+        if type(d.get(k))!=int or not lo<=d[k]<=hi:error(400,"请完成总体评分")
+    if d.get("interview") not in ("愿意","考虑","不需要"):error(400,"请选择访谈意向")
+    if d["interview"]=="愿意" and (not str(d.get("contact","")).strip() or not d.get("person")):error(400,"请选择访谈对象并填写联系方式")
+    with db() as c:
+        survey_table(c)
+        c.execute("INSERT INTO closing_survey(user_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at",(u["id"],json.dumps(d,ensure_ascii=False),int(time.time())))
+    return {"ok":True}
+@app.get("/api/admin/survey")
+def survey_all(req:Request):
+    u=user(req)
+    if u["role"]!="admin":error(403,"需要管理员权限")
+    with db() as c:
+        survey_table(c)
+        rows=c.execute("SELECT s.*,u.name FROM closing_survey s JOIN users u ON s.user_id=u.id ORDER BY s.updated_at DESC").fetchall()
+    return {"rows":[{"id":r["user_id"],"name":r["name"],"data":json.loads(r["data"]),"updated_at":r["updated_at"],"status":r["status"]} for r in rows],"skills":SURVEY_SKILLS,"leader":SURVEY_LEADER,"course":SURVEY_COURSE}
+@app.post("/api/admin/survey/status")
+async def survey_status(req:Request):
+    u=user(req)
+    if u["role"]!="admin":error(403,"需要管理员权限")
+    d=await payload(req)
+    if d.get("status") not in ("待联系","已预约","已完成","无需联系"):error(400,"状态错误")
+    with db() as c:
+        survey_table(c)
+        c.execute("UPDATE closing_survey SET status=? WHERE user_id=?",(d["status"],d.get("id")))
+    return {"ok":True}
+SURVEY_STYLE="""<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;background:#f5f5f7;color:#202124;font:16px/1.6 system-ui,-apple-system,sans-serif}main{max-width:780px;margin:auto;padding:28px 16px 70px}section{background:white;border-radius:16px;padding:22px;margin:16px 0}h1{font-size:30px;line-height:1.2}h2{font-size:21px}small{color:#777}label{display:block;margin:14px 0 6px}input,textarea,select{font:inherit;border:1px solid #ddd;border-radius:9px;padding:10px;width:100%;background:white}textarea{min-height:80px}button{background:#a82932;color:white;border:0;border-radius:10px;padding:12px 20px;font:inherit;cursor:pointer}a{color:#a82932}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #eee}td select{min-width:65px}pre{white-space:pre-wrap;overflow-wrap:anywhere}#msg{color:#a82932} .check{display:flex;gap:8px;align-items:center}.check input{width:auto}</style>"""
+SURVEY_HTML="""<!doctype html><html lang="zh-CN"><head>"""+SURVEY_STYLE+"""<title>ACEpresso 结营问卷</title></head><body><main><small>ACEpresso / 21天研习营</small><h1>学习成果与课程反馈</h1><p>请根据实际经历填写。问卷仅供授权管理员查阅，组长不能查看个人评价。访谈登记自愿参加。</p><a href="/">返回工作台</a><form id="f"><section><h2>01 基本信息</h2><label>你的组长姓名（必填）</label><input name="leader_name" required maxlength="80"></section><section><h2>02 学习成果回顾</h2><p>1 不了解 · 2 了解概念 · 3 能解释 · 4 能应用 · 5 能分析案例</p><div id="skills"></div><div id="reflection"></div></section><section><h2>03 组长评价</h2><p>1 很差 — 5 优秀；0 无法评价</p><div id="leader"></div><div id="leadertext"></div></section><section><h2>04 课程与组织评价</h2><div id="course"></div><div id="coursetext"></div><label>总体满意度（1–10）</label><select name="satisfaction" required></select><label>推荐意愿（0–10）</label><select name="nps" required></select></section><section><h2>05 长期学习与训练需求</h2><div id="needs"></div></section><section><h2>06 30分钟个人发展访谈</h2><p>根据你的个人情况，讨论训练、学习、职业发展及适合的课程安排。</p><label>是否愿意参加？</label><select name="interview" required><option value="">请选择</option><option>愿意</option><option>考虑</option><option>不需要</option></select><div id="interview"><label>希望交流的对象</label><select name="person"><option value="">请选择</option><option>Rise老师</option><option>我的组长</option><option>学生部工作人员</option><option>其他讲师或工作人员</option><option>由学院安排</option></select><label>指定人员姓名（选填）</label><input name="specific"><label>希望讨论的问题</label><textarea name="topic"></textarea><label>微信号或手机号码</label><input name="contact"><small>联系方式仅用于访谈安排。</small></div></section><button id="submit">在线提交</button><p id="msg" role="status"></p></form></main><script>
+const f=document.getElementById('f'),msg=document.getElementById('msg');
+function opts(lo,hi){return '<option value="">请选择</option>'+Array.from({length:hi-lo+1},(_,i)=>'<option value="'+(i+lo)+'">'+(i+lo===0&&hi===5?'无法评价':i+lo)+'</option>').join('')}
+function field(id,items){document.getElementById(id).innerHTML=items.map(([k,t])=>'<label>'+t+'</label><textarea name="'+k+'"></textarea>').join('')}
+function matrix(id,names,cols){document.getElementById(id).innerHTML='<table><thead><tr><th>项目</th>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr></thead><tbody>'+names.map((n,i)=>'<tr><td>'+n+'</td>'+cols.map(c=>'<td><select required name="'+c[0]+i+'">'+opts(c[2],5)+'</select></td>').join('')+'</tr>').join('')+'</tbody></table>'}
+field('reflection',[['screening','不查教材：新客户训练前需要了解哪些信息？'],['behavior','客户知道运动重要却迟迟不开始，你会如何判断行为改变阶段？'],['ift','客户目标、评估结果和IFT模型之间有什么关系？'],['boundary','遇到超出教练职业范围的问题，你会如何处理？'],['change','哪个知识点改变了你过去的认识或工作习惯？'],['achievement','这21天最让你有成就感的事情是什么？'],['application','未来30天最希望应用哪项知识？']]);
+field('leadertext',[['leader_good','组长做得好的具体事情'],['leader_improve','希望组长改进的方面'],['peer','对你帮助最大的组员姓名及原因']]);
+field('coursetext',[['best','最有帮助的课程或知识点'],['hard','仍有疑问的主题'],['difficulty','学习中遇到的主要困难'],['keep','最值得保留的工作'],['improve','最需要改进的工作及具体建议'],['add','希望增加的课程或服务'],['unresolved','反馈过但尚未解决的问题'],['recommend_reason','推荐评分的原因']]);
+field('needs',[['long_question','长期存在、希望学院帮助解决的训练、学习或职业问题'],['goal','未来6–12个月最希望达成的目标'],['support','希望学院提供怎样的长期支持？']]);
+f.satisfaction.innerHTML=opts(1,10);f.nps.innerHTML=opts(0,10);
+let config;function toggle(){document.getElementById('interview').hidden=f.interview.value==='不需要';f.person.required=f.contact.required=f.interview.value==='愿意'}f.interview.onchange=toggle;toggle();
+(async()=>{try{let r=await fetch('/api/survey');if(!r.ok)throw Error('请先登录');config=await r.json();matrix('skills',config.skills,[['before','学习前',1],['after','目前',1]]);matrix('leader',config.leader,[['leader_scores','评分',0]]);matrix('course',config.course,[['course_scores','评分',0]]);let d=config.data;if(d){for(let [k,v] of Object.entries(d)){if(Array.isArray(v)){v.forEach((x,i)=>{if(f.elements[k+i])f.elements[k+i].value=x})}else if(f.elements[k])f.elements[k].value=v}msg.textContent='已提交，可修改后再次保存。'}toggle()}catch(e){msg.textContent=e.message}})();
+f.onsubmit=async e=>{e.preventDefault();if(!config)return;let btn=document.getElementById('submit');btn.disabled=true;try{let d=Object.fromEntries(new FormData(f));for(let [k,n] of [['before',config.skills.length],['after',config.skills.length],['leader_scores',config.leader.length],['course_scores',config.course.length]]){d[k]=Array.from({length:n},(_,i)=>{let x=Number(d[k+i]);delete d[k+i];return x})}d.satisfaction=Number(d.satisfaction);d.nps=Number(d.nps);if(d.interview==='不需要')for(let k of ['person','specific','topic','contact'])d[k]='';let r=await fetch('/api/survey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});let j=await r.json();if(!r.ok)throw Error(j.detail||'提交失败');msg.textContent='提交成功，已保存到学院后台。学习前后自评均值：'+(d.before.reduce((a,b)=>a+b,0)/d.before.length).toFixed(1)+' → '+(d.after.reduce((a,b)=>a+b,0)/d.after.length).toFixed(1)+'。无需下载或回传。'}catch(e){msg.textContent=e.message}finally{btn.disabled=false}};
+</script></body></html>"""
+SURVEY_ADMIN="""<!doctype html><html lang="zh-CN"><head>"""+SURVEY_STYLE+"""<title>ACEpresso 问卷管理</title></head><body><main><small>ACEpresso / 管理员</small><h1>结营问卷管理</h1><p><a href="/manage">返回管理工作台</a></p><button onclick="load()">刷新统计</button> <button onclick="exportCSV()">导出CSV（Excel可打开）</button><section id="summary"></section><section><h2>组长评分</h2><div id="leaders"></div></section><section><h2>访谈申请及跟进</h2><div id="visits"></div></section><section><h2>全部原始问卷</h2><div id="rows"></div></section><p id="msg"></p></main><script>
+let data;const el=id=>document.getElementById(id);const avg=a=>a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(2):'—';function item(parent,tag,s){let e=document.createElement(tag);e.textContent=s;parent.append(e);return e}
+async function load(){try{let r=await fetch('/api/admin/survey');if(!r.ok)throw Error('需要管理员权限');data=await r.json();let rows=data.rows,ds=rows.map(x=>x.data);el('summary').textContent='已提交 '+rows.length+' 人｜满意度 '+avg(ds.map(d=>d.satisfaction))+'/10｜NPS '+(rows.length?Math.round(100*(ds.filter(d=>d.nps>=9).length-ds.filter(d=>d.nps<=6).length)/rows.length):'—')+'｜自评 '+avg(ds.flatMap(d=>d.before))+' → '+avg(ds.flatMap(d=>d.after));let g=new Map();for(let d of ds){let n=d.leader_name.trim().toLowerCase();if(!g.has(n))g.set(n,[]);g.get(n).push(d)}el('leaders').replaceChildren();for(let [n,a] of [...g].sort((x,y)=>Number(avg(y[1].flatMap(d=>d.leader_scores).filter(Boolean)))-Number(avg(x[1].flatMap(d=>d.leader_scores).filter(Boolean)))){item(el('leaders'),'h3',a[0].leader_name+' · '+a.length+'份 · '+avg(a.flatMap(d=>d.leader_scores).filter(Boolean))+'/5');item(el('leaders'),'p',data.leader.map((k,i)=>k+' '+avg(a.map(d=>d.leader_scores[i]).filter(Boolean))).join('｜'))}el('visits').replaceChildren();el('rows').replaceChildren();for(let x of rows){let d=x.data;if(d.interview!=='不需要'){let p=item(el('visits'),'p',x.name+'｜'+d.interview+'｜'+(d.person||'未指定')+' '+(d.specific||'')+'｜'+(d.contact||'')+'｜'+(d.topic||''));let s=document.createElement('select');for(let v of ['待联系','已预约','已完成','无需联系']){let o=new Option(v,v);s.add(o)}s.value=x.status;s.onchange=async()=>{let r=await fetch('/api/admin/survey/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,status:s.value})});if(!r.ok){alert('保存失败');load()}};p.append(s)}let det=document.createElement('details');item(det,'summary',x.name+'｜组长：'+d.leader_name+'｜'+new Date(x.updated_at*1000).toLocaleString());item(det,'pre',JSON.stringify(d,null,2));el('rows').append(det)}}catch(e){el('msg').textContent=e.message}}
+function exportCSV(){if(!data)return;let keys=[...new Set(data.rows.flatMap(x=>Object.keys(x.data)))];let safe=v=>{let s=Array.isArray(v)?v.join(';'):String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};let csv=[['姓名','访谈状态',...keys],...data.rows.map(x=>[x.name,x.status,...keys.map(k=>x.data[k])])].map(a=>a.map(safe).join(',')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='ACEpresso-survey.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}load();
+</script></body></html>"""
+
+SURVEY_LINK='<a href="/survey" style="position:fixed;bottom:20px;right:16px;z-index:9999;background:#a82932;color:white;padding:12px 18px;border-radius:10px;text-decoration:none">结营问卷</a>'
+ADMIN_SURVEY_LINK='<a href="/survey-admin" style="position:fixed;bottom:20px;right:16px;z-index:9999;background:#a82932;color:white;padding:12px 18px;border-radius:10px;text-decoration:none">结营问卷管理</a>'
