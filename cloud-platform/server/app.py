@@ -872,3 +872,8 @@ def provision_survey_admin():
                 raise RuntimeError("Survey admin login is already in use")
             c.execute("COMMIT")
 provision_survey_admin()
+
+# 3HFIT 温故知新: isolated review records, reused ACEpresso session and SQLite.
+from .emergence import register_emergence
+register_emergence(app, db, user, error, ROOT)
+ADMIN_SURVEY_LINK += '<a href="/emergence-admin" style="position:fixed;bottom:75px;right:16px;z-index:9999;background:#333;color:white;padding:12px 18px;border-radius:10px;text-decoration:none">温故知新评价后台</a>'
