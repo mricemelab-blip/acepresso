@@ -2,19 +2,17 @@
 <style>:root{--ink:#24272a;--red:#a52a35;--line:#e3e4e6;--muted:#747881;--bg:#f6f7f8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}header{background:white;border-bottom:1px solid var(--line)}nav,main{max-width:970px;margin:auto;padding:20px 24px}nav{display:flex;align-items:center;justify-content:space-between;gap:10px}nav b{font-size:17px}nav span{color:var(--muted);font-size:12px}main{padding-top:45px;padding-bottom:85px}h1{font-size:clamp(30px,5vw,44px);line-height:1.2;letter-spacing:-.04em;margin:7px 0 12px}p{margin:6px 0}small,.hint{color:var(--muted)}.eyebrow{letter-spacing:.17em;color:var(--red);font-size:11px;font-weight:800}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:27px;margin:23px 0}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:24px 0 5px}button{font:inherit;cursor:pointer;border-radius:9px;padding:11px 17px;border:1px solid #d2d3d6;background:#fff;color:#35363b}button.on,button.primary{background:var(--red);border-color:var(--red);color:white}button:disabled{opacity:.5;cursor:default}label{display:block;font-weight:650;margin:14px 0 6px}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}input,select,textarea{width:100%;padding:11px 12px;border:1px solid #cacdd2;border-radius:8px;background:#fff;font:inherit;color:var(--ink)}textarea{min-height:85px;resize:vertical}h2{font-size:20px;margin:0 0 16px}.rubric{border-top:1px solid var(--line);padding:19px 0}.rubric:first-child{border-top:0}.rubric strong{font-size:16px}.rubric p{color:#666;font-size:13px;margin:5px 0 10px}.rubric .inputs{display:grid;grid-template-columns:180px 1fr;gap:14px}.foot{margin-top:30px;padding-top:20px;border-top:1px solid var(--line);display:flex;align-items:center;flex-wrap:wrap;gap:16px}.notice{padding:13px 16px;border-left:3px solid #a52a35;background:#faf6f6;color:#723d3d}.success{color:#176a45;font-weight:700}.failure{color:#b52430;font-weight:700}#result{overflow-wrap:anywhere}.hide{display:none!important}a{color:var(--red)}@media(max-width:650px){nav,main{padding-left:16px;padding-right:16px}.panel{padding:18px}.formgrid,.rubric .inputs{grid-template-columns:1fr}.rubric .inputs{gap:8px}}</style></head><body>
 <header><nav><b>3HFIT <span>｜ 温故知新</span></b><span>LESSON 01—10 · ONLINE</span></nav></header>
 <main><div class="eyebrow">STUDENT REVIEW / 课堂研习</div><h1>研习评价在线提交</h1><p class="hint">选择课次，填写评价，点击提交即可。成功后会生成提交编号，教师可以直接在管理后台查看。</p>
-<div class="panel"><h2>基本信息</h2><div class="formgrid"><div><label for="author">填写人姓名</label><input id="author" maxlength="80" placeholder="填写你的真实姓名"></div><div><label for="group">你所属的小组</label><select id="group"></select></div><div><label for="lesson">研习课次</label><select id="lesson"></select></div><div><label for="access">本次研习邀请码</label><input id="access" type="password" autocomplete="off" placeholder="向组长领取，所有成员使用同一邀请码"></div></div>
+<div class="panel"><h2>基本信息</h2><div class="formgrid"><div><label for="author">填写人姓名</label><input id="author" maxlength="80" placeholder="填写你的真实姓名"></div><div><label for="group">你所属的小组</label><input id="group" maxlength="80" placeholder="填写实际组名，例如：HASH组"></div><div><label for="lesson">研习课次</label><select id="lesson"></select></div><div><label for="access">本次研习邀请码</label><input id="access" type="password" autocomplete="off" placeholder="向组长领取，所有成员使用同一邀请码"></div></div>
 <p id="lessonTarget" class="hint"></p></div>
 <div class="tabs"><button class="on" data-kind="peer">课堂小组互评</button><button data-kind="person">个人学习评价</button></div>
 <div class="panel" id="formPanel"><h2 id="formHeading">课堂小组互评</h2>
-<div id="peerFields"><label for="peerTarget">被评价小组（必须选择实际授课的小组）</label><select id="peerTarget"></select><p class="notice" id="peerSelected"></p><p id="peerWarning" class="failure"></p></div><div id="personFields" class="hide"><div class="formgrid"><div><label for="subject">被评价学员姓名</label><input id="subject" maxlength="80" placeholder="一人填写一次"></div><div><label for="personTeam">被评价学员小组</label><select id="personTeam"></select></div></div></div>
+<div id="peerFields"><label for="peerTarget">被评价小组（填写实际组名）</label><input id="peerTarget" maxlength="80" placeholder="填写本次授课小组的组名"><p class="notice" id="peerSelected"></p><p id="peerWarning" class="failure"></p></div><div id="personFields" class="hide"><div class="formgrid"><div><label for="subject">被评价学员姓名</label><input id="subject" maxlength="80" placeholder="一人填写一次"></div><div><label for="personTeam">被评价学员小组</label><input id="personTeam" maxlength="80" placeholder="填写该学员实际组名"></div></div></div>
 <p class="hint" id="draftStatus" role="status">可开始填写</p><div id="rubrics"></div>
 <div id="peerExtras"><h2>印象最深刻的学员</h2><div class="formgrid"><div><label for="recommended">推荐学员姓名</label><input id="recommended" maxlength="80"></div><div><label for="moment">课堂环节</label><select id="moment"><option>机制解释</option><option>案例分析</option><option>关键提问</option><option>回应与纠错</option><option>帮助理解</option><option>知识核查</option></select></div></div><label for="recommend_reason">推荐原因：请写具体课堂事例</label><textarea id="recommend_reason"></textarea></div>
 <label for="comment">综合评价 / 最重要的观察</label><textarea id="comment" placeholder="写出课堂中具体发生的事情，以及它如何影响理解"></textarea><label for="next_task">后续建议或需要复查的问题</label><textarea id="next_task"></textarea>
 <div class="foot"><button class="primary" id="submit">提交到3HFIT后台</button><span id="result" role="status" aria-live="polite"></span></div>
 <p class="hint">每一课、每位学员单独提交。提交完成后请保留确认编号；若发现错误，可以再次提交修订稿，后台会保留记录。</p></div></main>
 <script>
-const groups=['第一组','第二组','第三组','第四组','第五组'];
-const assignments={1:0,2:3,3:4,4:1,5:2,6:0,7:3,8:4,9:1,10:2};
 const rubricSets={
  peer:[['核心知识理解与解释',5,'讲授能否准确说明关键概念，其他同学能否复述'],['互动与学习帮助',5,'是否提出问题、回应、纠错并帮助理解'],['目标完成及课堂组织',5,'课堂目标是否完成，是否有具体证据']],
  person:[['知识理解与表达',35,'准确解释概念、机制及适用条件'],['互动及对他人理解的帮助',25,'提出有效问题、回应他人，并有具体表现'],['依据、查证与修订',20,'核对教材和证据，修订原有理解'],['课堂学习记录及迁移',20,'保留学习记录，并能应用到新场景']]
@@ -45,7 +43,7 @@ function restoreDraft(){
  const d=getDraft(activeKey);
  setField('subject',d.subject);
  setField('personTeam',d.personTeam||$('group').value);
- setField('peerTarget',d.peerTarget||groups[assignments[+$('lesson').value]]);
+ setField('peerTarget',d.peerTarget||'');
  setField('recommended',d.recommended);
  setField('moment',d.moment);
  setField('recommend_reason',d.recommend_reason);
@@ -72,23 +70,21 @@ function render(){
  updateTargetExplanation();
 }
 function updateTargetExplanation(){
- const selected=$('peerTarget').value,lesson=+$('lesson').value,expected=groups[assignments[lesson]];
- $('lessonTarget').textContent='所选课次：Lesson '+String(lesson).padStart(2,'0')+'；课程安排主讲组：'+expected;
- $('peerSelected').textContent='你正在评价：'+selected+' · Lesson '+String(lesson).padStart(2,'0')+'。请核对后再提交。';
- if(kind==='peer' && selected===$('group').value){
-  $('peerWarning').textContent='当前选择的是你自己的小组，请选择实际被评价的其他小组。';
- }else{$('peerWarning').textContent='';}
+ const selected=$('peerTarget').value.trim(),group=$('group').value.trim(),lesson=+$('lesson').value;
+ $('lessonTarget').textContent='所选课次：Lesson '+String(lesson).padStart(2,'0')+'；请填写各组实际组名。';
+ $('peerSelected').textContent='你正在评价：'+(selected||'请填写被评价小组')+' · Lesson '+String(lesson).padStart(2,'0')+'。';
+ $('peerWarning').textContent=kind==='peer'&&selected&&group&&selected.toLowerCase()===group.toLowerCase()?
+   '被评价小组与本组相同，请填写其他授课小组名称。':'';
 }
 function changeContext(){
  saveDraft(); // record the previous lesson/group/kind before navigating
  activeKey='';render();
 }
 function init(){
- for(const id of ['group','personTeam','peerTarget'])
-  $(id).innerHTML=groups.map(g=>'<option value="'+g+'">'+g+'</option>').join('');
  $('lesson').innerHTML=Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">Lesson '+String(i+1).padStart(2,'0')+'</option>').join('');
  $('author').value=localStorage.getItem('emergence_author')||'';
- $('group').value=localStorage.getItem('emergence_group')||groups[0];
+ const previous=localStorage.getItem('emergence_group')||'';
+ $('group').value=/^第[一二三四五]组$/.test(previous)?'':previous;
  $('lesson').addEventListener('focus',saveDraft);
  $('group').addEventListener('focus',saveDraft);
  $('lesson').addEventListener('change',changeContext);
@@ -109,16 +105,16 @@ function init(){
 async function submit(){
  saveDraft();
  const btn=$('submit'),msg=$('result');
- const author=$('author').value.trim(),group=$('group').value,lesson=+$('lesson').value,access_code=$('access').value.trim();
- const target=kind==='peer'?$('peerTarget').value:$('personTeam').value;
+ const author=$('author').value.trim(),group=$('group').value.trim(),lesson=+$('lesson').value,access_code=$('access').value.trim();
+ const target=(kind==='peer'?$('peerTarget').value:$('personTeam').value).trim();
  const subject=kind==='peer'?target:$('subject').value.trim();
  const scores=[...document.querySelectorAll('[data-score]')].map(e=>e.value===''?null:Number(e.value));
  const evidence=[...document.querySelectorAll('[data-evidence]')].map(e=>e.value.trim());
  msg.className='failure';
- if(!author||!access_code||!subject||scores.some(x=>x===null)||evidence.some(x=>!x)){
+ if(!author||!group||!target||!access_code||!subject||scores.some(x=>x===null)||evidence.some(x=>!x)){
   msg.textContent='请填写姓名、邀请码、全部分数和每项评价依据';return;
  }
- if(kind==='peer'&&target===group){msg.textContent='请评价其他小组，不能评价自己所属小组';return;}
+ if(kind==='peer'&&target.toLowerCase()===group.toLowerCase()){msg.textContent='请评价其他小组，不能评价自己所属小组';return;}
  if(kind==='peer'&&(!$('recommended').value.trim()||!$('recommend_reason').value.trim())){
   msg.textContent='请填写推荐学员及具体原因';return;
  }
