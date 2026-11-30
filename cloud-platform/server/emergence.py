@@ -4,7 +4,6 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-GROUPS=("第一组","第二组","第三组","第四组","第五组")
 PEER_MAX=(5,5,5)
 PERSON_MAX=(35,25,20,20)
 TEACHER_MAX=(30,25,20,15,10)
@@ -81,17 +80,15 @@ def register_emergence(app,db,user,error,root):
             except (ValueError,TypeError):error(400,"请选择课次")
             if not 1<=lesson<=10:error(400,"只能选择 Lesson 01—10")
             group=required(p.get("group",""))
-            if group not in GROUPS:error(400,"请选择五组之一")
             author=required(p.get("author",""))
             target=required(p.get("target",""))
             subject=required(p.get("subject",""))
             if kind=="peer":
-                if target not in GROUPS or target==group:error(400,"互评必须选择其他授课组")
+                if target.casefold()==group.casefold():error(400,"互评必须填写其他小组的真实组名")
                 validate_scores(p,PEER_MAX)
                 if not clean(p.get("recommended",""),80) or not clean(p.get("recommend_reason",""),1200):
                     error(400,"请填写印象最深的学员及具体原因")
             else:
-                if target not in GROUPS:error(400,"小组信息不正确")
                 validate_scores(p,PERSON_MAX)
             for field in ("comment","next_task","recommend_reason"):
                 if field in p:clean(p[field],2000)
@@ -116,7 +113,7 @@ def register_emergence(app,db,user,error,root):
         try:lesson=int(p.get("lesson"))
         except (TypeError,ValueError):error(400,"课次不正确")
         group=required(p.get("target",""))
-        if group not in GROUPS or not 1<=lesson<=10:error(400,"小组或课次错误")
+        if not 1<=lesson<=10:error(400,"课次错误")
         validate_scores(p,TEACHER_MAX)
         if p.get("bonus_given") and not clean(p.get("bonus_evidence",""),1200):
             error(400,"互动加分必须填写实际课堂事例")
