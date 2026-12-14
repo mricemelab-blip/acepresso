@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, sys, json, sqlite3, secrets, hashlib, hmac, re, time, html, getpass
+import os, sys, json, sqlite3, secrets, hashlib, hmac, re, time, html, getpass, unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
@@ -28,7 +28,9 @@ def now():return datetime.now(timezone.utc).isoformat()
 def enc(o):return json.dumps(o,ensure_ascii=False,separators=(',',':'))
 def esc(s):return html.escape(str(s or ''),quote=True)
 def dig(s):return hashlib.sha256(s.encode()).hexdigest()
-def norm(s):return re.sub(r'[\s，。；、,.]+','',str(s).strip()).lower()
+def norm(s):
+    cleaned=re.sub(r'\s+','',unicodedata.normalize('NFKC',str(s)).strip().lower())
+    return re.sub(r'[。；;]$','',cleaned)
 def pw_hash(password,salt=None):
     salt=salt or secrets.token_hex(16)
     return salt+'$'+hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),600000).hex()
@@ -134,18 +136,34 @@ def insert_submission(c,u,category,subject,payload):
     cur=c.execute('INSERT INTO submissions(account_id,week,category,subject,body,digest,created,late) VALUES(?,?,?,?,?,?,?,?)',(u['id'],WEEK,category,subject,body,digest,at,late))
     return {'id':cur.lastrowid,'time':at,'late':bool(late)}
 
-def records(c,uid):
-    rows=c.execute('SELECT * FROM submissions WHERE account_id=? AND week=? ORDER BY id',(uid,WEEK)).fetchall()
-    return [{'id':r['id'],'category':r['category'],'subject':r['subject'],'data':json.loads(r['body']),'time':r['created'],'late':bool(r['late'])} for r in rows]
-def staff_packet(c,u):
+def records(c,uid,with_archives=True):
+    rows=c.execute("""SELECT id,category,subject,created,late,
+        CASE WHEN category='archive' AND NOT ? THEN NULL ELSE body END AS body
+        FROM submissions WHERE account_id=? AND week=? ORDER BY id""",(with_archives,uid,WEEK)).fetchall()
+    return [{'id':r['id'],'category':r['category'],'subject':r['subject'],
+             **({'data':json.loads(r['body'])} if r['body'] is not None else {}),
+             'time':r['created'],'late':bool(r['late'])} for r in rows]
+
+def without_intergroup(value):
+    # A learner's current draft and archived snapshots both contain private peer feedback.
+    if isinstance(value,dict):
+        return {k:without_intergroup(v) for k,v in value.items()
+                if not k.startswith('ir-') and k not in ('irDone','irStatus','irMinutesFile')}
+    if isinstance(value,list):return [without_intergroup(v) for v in value]
+    return value
+
+def staff_packet(c,u,viewer=None):
     d=draft(c,u['id']);s=d['state'] or {'fields':{},'answers':{'practice':{},'exam':{}},'attempts':{'practice':[],'exam':[]},'locked':{},'messages':[],'replies':[],'review':False}
-    s=check_state(s,u);fields=s['fields'];rr=records(c,u['id']);s['review']=any(r['category']=='review' for r in rr)
+    s=check_state(s,u);fields=s['fields'];rr=records(c,u['id'],with_archives=viewer is not None);s['review']=any(r['category']=='review' for r in rr)
     for k in CODES:
         hist=[dict(r['data'],time=r['time'],serverReceipt=r['id'],late=r['late']) for r in rr if r['category']=='assignment' and r['subject']==k]
         fields['as-attempt-'+k]=enc(hist)
         rec=[r for r in rr if r['category']=='recap' and r['subject']==k];fields['rec-mark-'+k]=rec[-1]['time'] if rec else ''
     replies=c.execute('SELECT body FROM replies WHERE account_id=? AND week=? ORDER BY created',(u['id'],WEEK)).fetchall();s['replies']=[json.loads(r['body']) for r in replies]
-    return {'id':u['id'],'type':'3HFIT_W01_STUDENT','version':2,'name':u['name'],'groupName':u['grp'],'exported':d['updated'],'state':s,'receipts':rr}
+    packet={'id':u['id'],'type':'3HFIT_W01_STUDENT','version':2,'name':u['name'],'groupName':u['grp'],'exported':d['updated'],'state':s,'receipts':rr}
+    if viewer is not None and viewer['role']!='admin' and viewer['id']!=u['id']:
+        return without_intergroup(packet)
+    return packet
 
 def safejson(o):return enc(o).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
 def page(title,content,u=None,script=''):
@@ -179,7 +197,7 @@ async def home(req:Request):
     try:u=who(req)
     except HTTPException:
         return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:490px;margin:6vh auto}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}form button{width:100%;margin-top:20px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
-        <small>第一学期　 /　 W01　六门共同必修课</small>
+        <small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65">第一周教材、作业与研讨已发布。登录后从“教材”进入哲学与科学哲学导论。六科作业请在 12 月 20 日 23:59 前逐章提交（北京时间）。</p>
         <section><form id="login"><h2 id="mode">账号登录</h2>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
         <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="请粘贴老师发给你的邀请码" autocomplete="off"></div>
@@ -297,16 +315,18 @@ async def logout(req:Request):
 @app.get(PREFIX+'/student')
 async def student_page(req:Request):
     u=who(req,['student','leader'])
-    with db() as c:d=draft(c,u['id']);p=staff_packet(c,u)
+    with db() as c:
+        d=draft(c,u['id']);p=staff_packet(c,u)
+        peer_receipts=[dict(r) for r in c.execute("SELECT id,target FROM discussions WHERE week=? AND account_id=? AND kind='review' ORDER BY id",(WEEK,u['id']))]
     # Restore browser draft, but only server records establish submitted status; mentor replies come from DB.
     s=d['state']
     if s:s['replies']=p['state']['replies']
-    cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'receipts':p['receipts'],'replies':p['state']['replies']}
+    cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'peerReceipts':peer_receipts,'receipts':p['receipts'],'replies':p['state']['replies']}
     source=bundle['student.html'];source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
-    return HTMLResponse(source)
+    return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
 @app.get(PREFIX+'/book')
 async def book(req:Request):
     who(req);return HTMLResponse(bundle['book.html'])
@@ -315,7 +335,7 @@ async def asset(req:Request,name:str):
     who(req)
     if name not in ['online.js','student.js','staff.js']:raise HTTPException(404)
     from fastapi.responses import Response
-    return Response(bundle[name],media_type='application/javascript')
+    return Response(bundle[name],media_type='application/javascript',headers={'Cache-Control':'private, no-store'})
 
 @app.post(PREFIX+'/api/save')
 async def save_draft(req:Request):
@@ -344,19 +364,25 @@ async def submit(req:Request):
             payload={'score':sum(r['ok'] is True for r in a),'total':11,'answers':a}
         elif category=='recap':
             if k not in CODES or not all(read_value(f,x+'-'+k) for x in ['rec-pre','rec-post','rec-mark']) or not f.get('rec-oral-'+k):raise HTTPException(400,'请完成本章研讨准备、记录与复述')
+            try: rounds=json.loads(f.get('v6-history-'+k,'[]'))
+            except (ValueError,TypeError): rounds=[]
+            if not isinstance(rounds,list) or not any(isinstance(x,dict) and x.get('total')==6 and isinstance(x.get('answers'),list) and len(x['answers'])==6 for x in rounds):raise HTTPException(400,'请先完成一轮六空关键词自测并核对。')
             payload={x:f.get(x+'-'+k) for x in ['rec-pre','rec-post','rec-oral','v6-history']}
         elif category=='review':
             k='';needed=['hours','state','selfPrep','selfUnderstand','selfGroup','selfWork','selfTime','gain','gap','nextPlan']
+            try: weekly_hours=float(read_value(f,'hours'))
+            except ValueError: raise HTTPException(400,'请填写学习时长')
+            if not 0<=weekly_hours<=168: raise HTTPException(400,'学习时长应在 0 至 168 小时之间')
             if not s.get('review') or any(not read_value(f,x) and f.get(x)!=0 for x in needed):raise HTTPException(400,'请完成每周自评报告')
             for day in ['tue','thu','sat','sun']:
                 att=read_value(f,'att-'+day)
                 if not att or (att!='正常出席' and not att.startswith('尚未举行') and not read_value(f,'reason-'+day)):raise HTTPException(400,'出勤状态或原因未填')
-            payload={x:f.get(x) for x in needed+[v+d for d in ['tue','thu','sat','sun'] for v in ['att-','reason-']]}
+            payload={x:f.get(x) for x in needed+[v+d for d in ['tue','thu','sat','sun'] for v in ['att-','reason-','makeup-']]+['support']}
         elif category=='archive':
             k='';payload={'revision':d['revision'],'snapshot':s}
         else:raise HTTPException(400,'未知提交类型')
         r=insert_submission(c,u,category,k,payload)
-    return {'receipt':r,'score':payload.get('score'),'total':payload.get('total')}
+    return {'receipt':r,'data':payload if category!='archive' else {},'score':payload.get('score'),'total':payload.get('total')}
 
 @app.get(PREFIX+'/api/feedback')
 async def feedback(req:Request):
@@ -368,13 +394,13 @@ async def feedback(req:Request):
 async def students(req:Request):
     u=who(req,['admin','mentor'])
     with db() as c:
-        rows=c.execute("SELECT * FROM accounts WHERE active=1 AND role IN ('student','leader') ORDER BY grp,name").fetchall();p=[staff_packet(c,r) for r in rows if can_staff(u,r)]
+        rows=c.execute("SELECT * FROM accounts WHERE active=1 AND role IN ('student','leader') ORDER BY grp,name").fetchall();p=[staff_packet(c,r,viewer=u) for r in rows if can_staff(u,r)]
     return {'students':p}
 
 @app.get(PREFIX+'/admin')
 async def admin(req:Request):
     u=who(req,['admin','mentor'])
-    content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">作业成绩由服务端依据原题库核算；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section><section><h2>账号管理</h2><p>本地接入测试版使用命令行开设账号。正式接入时以原平台统一身份为准，不自动迁移或覆盖密码。</p></section>'
+    content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section><section><h2>账号管理</h2><p>本地接入测试版使用命令行开设账号。正式接入时以原平台统一身份为准，不自动迁移或覆盖密码。</p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'未学习')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=refresh;refresh();'''
     if u['role']=='admin':content='<section><a href="/academy/enrol">小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
     return page('第一周 · 教培管理后台',content,u,js)
@@ -385,7 +411,7 @@ async def record(req:Request,uid:str):
     with db() as c:
         t=c.execute('SELECT * FROM accounts WHERE id=? AND role IN (\'student\',\'leader\')',(uid,)).fetchone()
         if not t or not can_staff(u,t):raise HTTPException(403,'无访问权限')
-        p=staff_packet(c,t)
+        p=staff_packet(c,t,viewer=u)
         mine=c.execute('SELECT body FROM judgement WHERE assessor=? AND week=? AND target=?',(u['id'],WEEK,uid)).fetchone()
         evaluations=c.execute('SELECT g.body,g.created,a.name FROM group_eval g JOIN accounts a ON g.assessor_id=a.id WHERE g.student_id=? AND g.week=? ORDER BY g.id',(uid,WEEK)).fetchall() if mine else []
     f=p['state']['fields'];rr=p['receipts'];out=f'<p><a href="{PREFIX}/admin">返回管理后台</a></p><section><h2>本周作业提交记录</h2>'
@@ -417,7 +443,18 @@ async def record(req:Request,uid:str):
     for k in CODES:
         try:h=json.loads(f.get('v6-history-'+k,'[]') or '[]');h=h if isinstance(h,list) else []
         except Exception:h=[]
-        out+=f'<p>{NAMES[k]}：{len(h)}次自测（练习记录为客户端数据）；研讨'+('已提交' if any(r['category']=='recap' and r['subject']==k for r in rr) else '待提交')+'</p>'
+        recaps=[r for r in rr if r['category']=='recap' and r['subject']==k]
+        status=f'已提交 {len(recaps)} 次' if recaps else '待提交'
+        out+=f'<details><summary>{NAMES[k]} · 自测 {len(h)} 次（个人练习） · 研讨{status}</summary>'
+        for r in reversed(recaps):
+            data=r['data']
+            at=datetime.fromisoformat(r['time']).astimezone(ZoneInfo('Asia/Shanghai'))
+            oral='已确认完成' if data.get('rec-oral') else '未确认'
+            out+=f'<h3>研讨回执 {r["id"]} · {at:%Y-%m-%d %H:%M}（北京时间）</h3>'
+            out+=f'<b>研讨前的独立观点</b><pre>{esc(data.get("rec-pre"))}</pre>'
+            out+=f'<b>研讨结果与个人修订</b><pre>{esc(data.get("rec-post"))}</pre>'
+            out+=f'<p>口头复述（学员自报） · {oral}</p>'
+        out+='</details>' 
     for m in p['state'].get('messages',[]):
         if isinstance(m,dict):out+=f'<p><b>{esc(m.get("subject"))}</b> · {esc(m.get("time"))}<br>{esc(m.get("text"))}</p>'
     out+='<h3>导师回复</h3>'+''.join('<p>'+esc(r.get('feedback'))+'<br>后续任务：'+esc(r.get('action'))+'</p>' for r in p['state']['replies'])+'<form id="reply"><label>知识点反馈</label><textarea id="feedback" required></textarea><label>定向补学及后续任务</label><textarea id="action" required></textarea><p><button>发送导师反馈</button></p><p id="msg"></p></form></section>'
@@ -441,30 +478,123 @@ async def staff(req:Request):
     # Separate local cache per authenticated account; remove cached student records on each reload.
     source=source.replace("const KEY='3hfit-w01-v2-staff'","const KEY='3hfit-w01-online-staff-'+ONLINE.user.id")
     source=source.replace("let current='';","let current='';st.students=[];st.replies=[];",1)
-    return HTMLResponse(source)
+    return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
 
 @app.get(PREFIX+'/discussion')
 async def discussion(req:Request):
     u=who(req);back='/admin' if u['role'] in ['admin','mentor'] else '/student'
     roles=u['role'];options='<option value="group">组内讨论</option><option value="review">跨组评价</option>' if roles in ['student','leader'] else '<option value="response">导师公开回应</option>'
     if roles=='leader':options+='<option value="minutes">本组公开研讨成果</option><option value="response">本组公开回应</option>'
-    content=f'<p><a href="{PREFIX}{back}">返回工作台</a></p><section><h2>第一周学术研讨</h2><p>组内讨论仅本组与授权教学人员可见；研讨成果公开。跨组评价提交后锁定，仅本人和主管理员可见。不上传个人自评、出勤原因或成绩。</p><form id="post"><label>发表类型</label><select id="kind">{options}</select><label>受评小组（跨组评价时填写）</label><input id="target"><label>观点、依据、具体问题或回应</label><textarea id="text" required></textarea><p><button>提交讨论</button></p><p id="msg"></p></form></section><section><div class="row"><h2>讨论记录</h2><button id="reload">刷新</button></div><div id="items"></div></section>'
-    js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const L={group:'组内讨论',review:'跨组评价',minutes:'公开研讨成果',response:'回应'};async function refresh(){try{let j=await api('/api/discussions');document.getElementById('items').innerHTML=j.items.map(x=>`<article style="border-top:1px solid #ddd;padding:12px 0"><b>${E(x.name)} / ${E(x.grp)} · ${E(L[x.kind])}</b>${x.target?' → '+E(x.target):''}<div class="muted">${E(x.created)}</div><p style="white-space:pre-wrap">${E(x.body)}</p></article>`).join('')||'暂无讨论。'}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=refresh;document.getElementById('post').onsubmit=async e=>{e.preventDefault();try{await api('/api/discussions','POST',{kind:document.getElementById('kind').value,target:document.getElementById('target').value,text:document.getElementById('text').value});document.getElementById('msg').textContent='服务器已保存';document.getElementById('text').value='';refresh()}catch(e){document.getElementById('msg').textContent=e.message}};refresh();'''
+    targets=''
+    if eligible(u):
+        with db() as c:
+            groups=c.execute("SELECT DISTINCT grp FROM accounts WHERE active=1 AND role IN ('student','leader') AND grp<>? ORDER BY grp",(u['grp'],)).fetchall()
+            done={r['target'] for r in c.execute("SELECT target FROM discussions WHERE week=? AND account_id=? AND kind='review'",(WEEK,u['id']))}
+        for g in groups:
+            name=g['grp']
+            label=esc(name)+('（已提交）' if name in done else '')
+            disabled=' disabled' if name in done else ''
+            targets+=f'<option value="{esc(name)}"{disabled}>{label}</option>'
+    content=f'''<p><a href="{PREFIX}{back}">返回工作台</a></p>
+    <section><h2>本周六科研讨</h2>
+    <p>周三先独立阅读案例，写下自己的判断和理由。周四每人先陈述，再围绕依据和分歧展开讨论。课后回到学员工作台的“内容回顾与小组研讨”，逐科提交准备记录、讨论后的修订及口头复述确认。</p>
+    <p class="muted">本页的发言和跨组评价单独保存。个人研讨记录与每科作业需要分别提交。</p>'''
+    for k in CODES:
+        unit=BANK[k]
+        questions=''.join(f'<li>{esc(q)}</li>' for q in unit['discussion'])
+        content+=f'''<details style="padding:12px 0;border-top:1px solid #ddd">
+        <summary style="cursor:pointer"><b>{NAMES[k]}</b> · {esc(unit['title'])}</summary>
+        <p>{esc(unit['case'])}</p><ol>{questions}</ol><p><b>研讨成果　</b>{esc(unit['output'])}</p></details>'''
+    content+=f'''</section><section><h2>讨论与独立评价</h2>
+    <p>组内讨论限本组和授权教学人员查看。公开纪要和回应面向教培全体成员，请勿列出个人评价、出勤原因或成绩。</p>
+    <p>跨组评价请独立填写，仅评价人和管理员可查看。每人对同一小组本周只能提交一次，提交后锁定。</p>
+    <form id="post"><label for="kind">发表类型</label><select id="kind">{options}</select>
+    <div id="reviewTarget" hidden><label for="target">受评小组</label>
+    <select id="target" disabled><option value="">请选择其他小组</option>{targets}</select>
+    <p><a href="{PREFIX}/student">返回个人工作台</a>，建议在“跨组学术评价”提交四项评分及三段评语。两处共用同一条记录，请勿重复提交。</p></div>
+    <p id="scope" aria-live="polite"></p><label for="text">内容</label>
+    <textarea id="text" rows="6" required maxlength="15000"></textarea>
+    <p><button id="send">提交讨论</button></p><p id="msg" role="status"></p></form></section>
+    <section><div class="row"><h2>讨论记录</h2><button id="reload">刷新</button></div>
+    <div id="items"></div><details id="private" hidden><summary>跨组评价（私密，请勿投屏）</summary>
+    <div id="reviews"></div></details></section>'''
+    js='''const el=id=>document.getElementById(id);
+    const labels={group:'组内讨论',review:'跨组评价',minutes:'本组公开研讨成果',response:'公开回应'};
+    const hints={
+        group:'仅本组及授权教学人员可见。请标明学科，说明自己的判断及依据。',
+        review:'推荐在学员工作台的“跨组学术评价”页逐项填写。在此直接提交时，请写明四项评分、优点、待澄清处与可核查的问题。仅本人和管理员可见，提交后锁定。',
+        minutes:'教培全体成员可见。请按学科整理小组结论、依据、分歧和未解决的问题。',
+        response:'教培全体成员可见。请围绕公开的学术问题回应，不要引用私密评价。'
+    };
+    function showScope(){
+        const k=el('kind').value, review=k==='review', target=el('target');
+        el('reviewTarget').hidden=!review; target.disabled=!review; target.required=review;
+        const noGroups=review && !Array.from(target.options).some(o=>o.value&&!o.disabled);
+        el('scope').textContent=noGroups?'目前没有可评价的其他小组，已有评价请在下方私密记录中查看。':hints[k];
+        el('send').textContent=review?'提交并锁定跨组评价':'发表'+labels[k];
+        el('send').disabled=noGroups;
+    }
+    const drafts={};let lastKind=el('kind').value;
+    el('kind').onchange=()=>{
+        drafts[lastKind]=el('text').value;lastKind=el('kind').value;
+        el('text').value=drafts[lastKind]||'';el('msg').textContent='';showScope();
+    };
+    function entry(x){
+        const article=document.createElement('article');article.style.cssText='border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere';
+        const h=document.createElement('b');h.textContent=x.name+' / '+x.grp+' · '+labels[x.kind]+(x.target?' → '+x.target:'');
+        const dt=document.createElement('div');dt.className='muted';
+        dt.textContent=new Date(x.created).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京时间）';
+        const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=x.body;
+        article.append(h,dt,p);return article;
+    }
+    async function refresh(){
+        try{
+            const {items}=await api('/api/discussions');
+            const feed=items.filter(x=>x.kind!=='review'), reviews=items.filter(x=>x.kind==='review');
+            el('items').replaceChildren(...feed.map(entry));
+            if(!feed.length)el('items').textContent='暂无讨论。';
+            el('reviews').replaceChildren(...reviews.map(entry));el('private').hidden=!reviews.length;
+        }catch(e){el('items').textContent='读取失败，请刷新。'+e.message}
+    }
+    el('reload').onclick=refresh;
+    el('post').onsubmit=async e=>{
+        e.preventDefault();
+        const kind=el('kind').value, target=kind==='review'?el('target').value:'', text=el('text').value.trim();
+        if(!text){el('msg').textContent='请先填写内容。';return}
+        if(kind==='review'&&!confirm('确认对 '+target+' 提交独立评价？仅本人和管理员可见，提交后锁定。'))return;
+        el('send').disabled=true;el('kind').disabled=true;el('target').disabled=true;el('text').readOnly=true;
+        try{
+            const r=await api('/api/discussions','POST',{kind,target,text});
+            el('msg').textContent=labels[kind]+'已保存 · 编号 '+r.id;
+            drafts[kind]='';el('text').value='';
+            if(kind==='review'){
+                const opt=el('target').selectedOptions[0];opt.disabled=true;opt.textContent=target+'（已提交）';
+                el('target').value='';
+            }
+            await refresh();
+        }catch(e){el('msg').textContent=e.message}
+        finally{el('kind').disabled=false;el('text').readOnly=false;showScope()}
+    };showScope();refresh();'''
     return page('小组讨论与跨组学术评价',content,u,js)
 @app.get(PREFIX+'/api/discussions')
 async def discussion_list(req:Request):
     u=who(req)
-    with db() as c:rows=c.execute('SELECT d.*,a.name FROM discussions d JOIN accounts a ON d.account_id=a.id WHERE d.week=? ORDER BY d.id DESC LIMIT 500',(WEEK,)).fetchall()
-    return {'items':[dict(r) for r in rows if (r['kind']!='group' or u['role']=='admin' or r['grp']==u['grp']) and (r['kind']!='review' or r['account_id']==u['id'] or u['role']=='admin')]}
+    with db() as c:
+        rows=c.execute("""SELECT d.*,a.name FROM discussions d JOIN accounts a ON d.account_id=a.id
+            WHERE d.week=? AND (?='admin' OR d.kind IN ('minutes','response')
+            OR (d.kind='group' AND d.grp=?) OR (d.kind='review' AND d.account_id=?))
+            ORDER BY d.id DESC LIMIT 500""",(WEEK,u['role'],u['grp'],u['id'])).fetchall()
+    return {'items':[dict(r) for r in rows]}
 @app.post(PREFIX+'/api/discussions')
 async def discussion_post(req:Request):
     u=who(req);csrf(req,u);o=await body_json(req,50000);kind=o.get('kind');text=str(o.get('text','')).strip();target=str(o.get('target','')).strip()
     allowed={'student':['group','review'],'leader':['group','review','minutes','response'],'mentor':['response'],'admin':['response']}[u['role']]
     if kind not in allowed:raise HTTPException(403,'无发布权限')
+    if kind!='review':target=''
     if not text or len(text)>15000 or len(target)>150 or (kind=='review' and (not target or target==u['grp'])):raise HTTPException(400,'请填写研讨内容及有效受评小组')
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        if kind=='review' and c.execute("SELECT 1 FROM discussions WHERE account_id=? AND week=? AND kind='review' AND target=?",(u['id'],WEEK,target)).fetchone():raise HTTPException(409,'本组评价已提交，不能重复提交')
+        if kind=='review' and c.execute("SELECT 1 FROM discussions WHERE account_id=? AND week=? AND kind='review' AND target=?",(u['id'],WEEK,target)).fetchone():raise HTTPException(409,'你对该组的评价已经提交并锁定，请查看本人记录')
         if kind=='review' and not c.execute("SELECT 1 FROM accounts WHERE grp=? AND role IN ('student','leader') AND active=1",(target,)).fetchone():raise HTTPException(400,'受评小组不存在')
         r=c.execute('INSERT INTO discussions(week,account_id,grp,kind,target,body,created) VALUES(?,?,?,?,?,?,?)',(WEEK,u['id'],u['grp'],kind,target,text,now()))
     return {'ok':True,'id':r.lastrowid}
