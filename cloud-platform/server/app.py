@@ -877,3 +877,10 @@ provision_survey_admin()
 from .emergence import register_emergence
 register_emergence(app, db, user, error, ROOT)
 ADMIN_SURVEY_LINK += '<a href="/emergence-admin" style="position:fixed;bottom:75px;right:16px;z-index:9999;background:#333;color:white;padding:12px 18px;border-radius:10px;text-decoration:none">温故知新评价后台</a>'
+
+@app.get("/academy/w01-preview",include_in_schema=False)
+def academy_w01_preview(req:Request):
+    u=user(req,True)
+    if not u or u["role"]!="admin":
+        return HTMLResponse('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p>教培第一学期预览仅限管理员。请先<a href="/manage" target="_blank" rel="noopener">登录教师后台</a>，再返回本页刷新。</p><button onclick="location.reload()">刷新预览</button>',status_code=403)
+    return HTMLResponse((ROOT/"server"/"w01.html").read_text("utf8"))
