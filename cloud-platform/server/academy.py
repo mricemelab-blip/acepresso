@@ -202,7 +202,58 @@ def provision_2027_w01():
 provision_2027_w01()
 
 roles_cn={'student':'学员','leader':'组长','mentor':'导师','admin':'管理员'}
+ADMIN_DATA=('w01-a69369d39f379099af', 'JP27-Director', 'a8ea050fcaa6b36f3bbcd52e47d7edbf$1bb5c62f8b7f89218c0ed970d821672cf76cfe0cb168a420428ecaca593bb361')
+EXTRA=[('2e39da06d04c68bc', '2e39da06d04c68bc254aa0e8d70c2424d21e0dacfe260ee1242badfa338ffd5e'), ('4b6fa5366fdc6538', '4b6fa5366fdc653864e30a088418f9073681806f2080e0b3e638f32845d6485e'), ('30219b2c3ed82d7f', '30219b2c3ed82d7f29fb85bace6f64117d527b1c185d25d697277f72bcdcdade'), ('9edce67207943c99', '9edce67207943c999dedd40580af278efd5dc623623753ec7af7e97e90e3b02a')]
+READ_HASH='9f10d645ba3cb296b69e5e6e98d0fb84b359b5ffed2333f6aca38192947b3155'
+EXPIRE=1797868799
+def add_w01_access():
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute('CREATE TABLE IF NOT EXISTS access_times(uid TEXT PRIMARY KEY,first_at REAL,last_at REAL)')
+        c.execute("INSERT OR IGNORE INTO access_times SELECT account_id,MIN(expires-2592000),MAX(expires-2592000) FROM sessions JOIN accounts ON accounts.id=account_id WHERE role IN ('leader','student') GROUP BY account_id")
+        c.execute("INSERT OR IGNORE INTO accounts(id,login,name,grp,role,password) VALUES(?,?,'教培管理员','教培中心','admin',?)",ADMIN_DATA)
+        c.execute("INSERT OR IGNORE INTO academy_seats(uid,batch) VALUES(?,'W01-direct')",(ADMIN_DATA[0],))
+        for ref,hashed in EXTRA:
+            c.execute("INSERT OR IGNORE INTO tickets(id,hash,grp,role,expires) VALUES(?,?,'教培1组','student',?)",(ref,hashed,EXPIRE))
+        count=c.execute("SELECT count(*) FROM tickets WHERE id IN (?,?,?,?) AND grp='教培1组' AND role='student'",[i for i,h in EXTRA]).fetchone()[0]
+        ok=c.execute("SELECT count(*) FROM accounts WHERE id=? AND login=? AND role='admin' AND active=1",ADMIN_DATA[:2]).fetchone()[0]
+        print('W01_ACCESS extra=%s director=%s reader=enabled'%(count,ok),flush=True)
+add_w01_access()
+
+@app.get(PREFIX+'/read')
+async def read_gate():
+    return page('第一周 · 教材临时阅读','''<section style="max-width:520px;margin:6vh auto"><small>3HFIT　/　第一周</small><h1>六科教材临时阅读</h1><p>仅供预习，不记录进度。领取个人账号后，请登录工作台完成作业。</p><form method="post"><label>班级阅读码<input name="code" required autocomplete="off" maxlength="60"></label><button>打开教材</button></form><p>开放至北京时间 12 月 20 日 23:59</p><a href="/academy/">个人账号登录</a></section>''',script="""if(location.hash.length>1){const f=document.forms[0];f.elements.code.value=location.hash.slice(1);history.replaceState(null,'',location.pathname);f.submit()}""")
+
+@app.post(PREFIX+'/read')
+async def read_only(req:Request):
+    from urllib.parse import parse_qs
+    code=parse_qs((await req.body())[:256].decode(errors='ignore')).get('code',[''])[0].strip().upper()
+    if time.time()>DEADLINE or not hmac.compare_digest(dig(code),READ_HASH):
+        return page('阅读提示','<section>阅读码有误或已过期。<a href="/academy/read">重新输入</a> · <a href="/academy/">个人账号登录</a></section>')
+    return HTMLResponse(bundle['book.html'])
+
+def progress_panel():
+    def stamp(t):
+        return datetime.fromtimestamp(t,ZoneInfo('Asia/Shanghai')).strftime('%m-%d %H:%M') if t else '—'
+    with db() as c:
+        rows=c.execute("""SELECT a.grp,a.login,a.name,a.role,s.activated,s.uid,t.first_at,t.last_at,
+            (SELECT count(distinct subject) FROM submissions WHERE account_id=a.id AND week=? AND category='assignment') n
+            FROM accounts a LEFT JOIN academy_seats s ON a.id=s.uid LEFT JOIN access_times t ON t.uid=a.id
+            WHERE a.active=1 AND a.role IN ('student','leader') ORDER BY a.grp,a.role,a.login""",(WEEK,)).fetchall()
+        pending=c.execute("SELECT count(*) FROM tickets WHERE id IN (?,?,?,?) AND used IS NULL AND revoked=0 AND expires>?",[i for i,h in EXTRA]+[time.time()]).fetchone()[0]
+    out='<section><h2>五组登录与作业</h2><p>北京时间 · 含组长　｜　第一组增补邀请码待注册 '+str(pending)+' / 4</p><p>展开查看个人记录。早期登录时间仅能从保留的会话中恢复。</p>'
+    for g in sorted(set(r['grp'] for r in rows)):
+        team=[r for r in rows if r['grp']==g]
+        total=sum(bool(r['activated'] or r['first_at'] or not r['uid']) for r in team)
+        out+=f'<details><summary style="cursor:pointer;padding:14px 0;border-top:1px solid #ddd">{esc(g)}　已激活 {total}/{len(team)}　六科交齐 {sum(r["n"]==6 for r in team)} 人</summary><div class="scroll"><table><tr><th>账号</th><th>姓名</th><th>身份</th><th>激活状态 / 时间</th><th>最近登录</th><th>作业</th></tr>'
+        for r in team:
+            status=stamp(r['activated'] or r['first_at']) if r['activated'] or r['first_at'] else ('未激活' if r['uid'] else '已注册')
+            out+=f'<tr><td>{esc(r["login"])}</td><td>{esc(r["name"]) if status!="未激活" else "—"}</td><td>{roles_cn[r["role"]]}</td><td>{status}</td><td>{stamp(r["last_at"] or r["activated"])}</td><td>{r["n"]}/6</td></tr>'
+        out+='</table></div></details>'
+    return out+'</section>'
+
 def session(c,u):
+    c.execute("INSERT INTO access_times VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET last_at=excluded.last_at",(u['id'],time.time(),time.time()))
     c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),))
     token=secrets.token_urlsafe(40)
     age=86400*(1 if u['role']=='admin' else 30)
@@ -276,7 +327,7 @@ async def home(req:Request):
     try:u=who(req)
     except HTTPException:
         return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}form button{width:100%;margin-top:20px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
-        <small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p>
+        <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p>
         <section><form id="login"><h2 id="mode">账号登录</h2><p>收到 JP27 开头账号的同学，请直接输入账号和初始密码登录，无需邀请码。首次登录后填写姓名并设置个人密码。</p>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
         <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="粘贴 TP- 开头的完整个人邀请码" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
@@ -492,9 +543,9 @@ async def students(req:Request):
 @app.get(PREFIX+'/admin')
 async def admin(req:Request):
     u=who(req,['admin','mentor'])
-    content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section><section><h2>账号管理</h2><p>本地接入测试版使用命令行开设账号。正式接入时以原平台统一身份为准，不自动迁移或覆盖密码。</p></section>'
-    js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'未学习')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=refresh;refresh();'''
-    if u['role']=='admin':content='<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
+    content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
+    js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
+    if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
     return page('第一周 · 教培管理后台',content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
