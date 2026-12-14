@@ -884,3 +884,8 @@ def academy_w01_preview(req:Request):
     if not u or u["role"]!="admin":
         return HTMLResponse('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><p>教培第一学期预览仅限管理员。请先<a href="/manage" target="_blank" rel="noopener">登录教师后台</a>，再返回本页刷新。</p><button onclick="location.reload()">刷新预览</button>',status_code=403)
     return HTMLResponse((ROOT/"server"/"w01.html").read_text("utf8"))
+
+# W01 strictly independent records on the service's persistent volume.
+from .academy import app as academy_app
+app.include_router(academy_app.router)
+ADMIN_SURVEY_LINK += '<a href="/academy/director" style="position:fixed;bottom:135px;right:16px;z-index:9999;background:#12354b;color:white;padding:12px 18px;border-radius:10px;text-decoration:none">教培第一学期</a>'
