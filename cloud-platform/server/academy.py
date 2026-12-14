@@ -166,10 +166,73 @@ def staff_packet(c,u,viewer=None):
     return packet
 
 def safejson(o):return enc(o).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026').replace('\u2028','\\u2028').replace('\u2029','\\u2029')
+READING_HEAD = r"""
+<style id="academy-reading">
+@media print{#academyModes{display:none!important}}
+@media screen{
+html{scroll-padding-top:54px}
+body #academyModes{display:block;position:sticky;top:0;z-index:9999;isolation:isolate}
+body .shell .side{top:48px;height:calc(100vh - 48px)}
+@media(max-width:800px){body .shell .side{height:auto;max-height:calc(100vh - 48px)}}
+html[data-reading=night]{color-scheme:dark;--rb:#151a20;--rp:#1d242c;--rs:#27323d;--rt:#dce3ea;--rm:#b4c1ce;--rl:#485561;--ra:#91d7c7;--rx:#15302c;--rg:#95dcb2;--rr:#ffaba3;--rw:#efcb88}
+html[data-reading=warm]{color-scheme:light;--rb:#efe4cd;--rp:#f9efd9;--rs:#ebdfc3;--rt:#392e24;--rm:#6b5946;--rl:#bfad8e;--ra:#235e52;--rx:#fff8e5;--rg:#276240;--rr:#982f28;--rw:#764506}
+html[data-reading=day]{color-scheme:light}
+html[data-reading]:not([data-reading=day]){background:var(--rb);--ink:var(--rt);--paper:var(--rp);--bg:var(--rb);--muted:var(--rm);--line:var(--rl);--blue:var(--ra);--ok:var(--rg);--bad:var(--rr)}
+html[data-reading]:not([data-reading=day]) body{background:var(--rb)!important;color:var(--rt)!important}
+html[data-reading]:not([data-reading=day]) body :where(div,main,aside,section,article,header,footer,nav,form,details,summary,fieldset,h1,h2,h3,h4,h5,h6,table,tr,th,td,caption,ul,ol,li,p,span,small,strong,b,i,em,label,a,pre,code,blockquote,figure,figcaption,dl,dd,dt,button,input,textarea,select,option,time,mark){
+ color:var(--rt)!important;background:transparent!important;border-color:var(--rl)!important;box-shadow:none!important}
+html[data-reading]:not([data-reading=day]) body :is(.side,.panel,.tile,.lesson,.reader,.topbar,.v5week,.card,section,article,.stickybar,.knowledgeCard,.readPassage,.question,.gquestion,.tpnotice,.v6passage,details,form,table,.hero,.assignment,header,footer,fieldset,pre){background:var(--rp)!important}
+html[data-reading]:not([data-reading=day]) body :is(button,textarea,input,select,option,th,summary,.note,.casebox,.guideCase,.modelAnswer,.formula,.tag,.pill,.info,.tptrial,.feedback,.progress,.v6exercise,tr:nth-child(even),blockquote){background:var(--rs)!important;accent-color:var(--ra)}
+html[data-reading]:not([data-reading=day]) body :is(.muted,.eyebrow,.ref,small,figcaption,.navlabel,.num){color:var(--rm)!important}
+html[data-reading]:not([data-reading=day]) body :is(a,a *,button:hover,.metric,.arrowlink,.v5link){color:var(--ra)!important}
+html[data-reading]:not([data-reading=day]) body :is(button.primary,button.active,.active button.active,.progress>*,button[aria-selected=true],mark){background:var(--ra)!important;color:var(--rx)!important}
+html[data-reading]:not([data-reading=day]) body :is(button.primary,button.active,mark) *{color:var(--rx)!important}
+html[data-reading]:not([data-reading=day]) body :is(.correct,.good,.correct small,.correct input,.correct select){color:var(--rg)!important;border-color:var(--rg)!important}
+html[data-reading]:not([data-reading=day]) body :is(.incorrect,.bad,.err,.incorrect small,.incorrect input,.incorrect select){color:var(--rr)!important;border-color:var(--rr)!important}
+html[data-reading]:not([data-reading=day]) body :is(.warn,.deadline,.required){color:var(--rw)!important}
+html[data-reading]:not([data-reading=day]) body :is(input,textarea)::placeholder{color:var(--rm)!important;opacity:1}
+html[data-reading]:not([data-reading=day]) body img{background:#f6f4ee;border-radius:4px}
+html[data-reading=night] body img{filter:brightness(.82)}
+html[data-reading]:not([data-reading=day]) body :focus-visible{outline:2px solid var(--ra)!important}
+}
+</style>
+<script>
+(()=>{
+const key='3hfit.academy.reading.v1',root=document.documentElement,
+ modes={auto:'跟随系统',day:'日间',warm:'暖色',night:'深夜'},
+ mq=window.matchMedia('(prefers-color-scheme: dark)');
+let mode='auto',buttons=[];
+function apply(v){
+ mode=Object.prototype.hasOwnProperty.call(modes,v)?v:'auto';
+ root.dataset.reading=mode==='auto'?(mq.matches?'night':'day'):mode;
+ buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+}
+function load(){try{apply(localStorage.getItem(key))}catch{apply(mode)}}
+load();
+if(mq.addEventListener)mq.addEventListener('change',()=>apply(mode));else if(mq.addListener)mq.addListener(()=>apply(mode));
+window.addEventListener('storage',e=>{if(e.key===key)apply(e.newValue)});
+window.addEventListener('pageshow',e=>{if(e.persisted)load()});
+document.addEventListener('DOMContentLoaded',()=>{
+ const host=document.createElement('div');host.id='academyModes';
+ const sh=host.attachShadow({mode:'open'});
+ sh.innerHTML='<style>*{box-sizing:border-box}div{display:flex;justify-content:center;align-items:center;gap:3px;background:var(--rp,#fff);padding:5px 3px;border-bottom:1px solid var(--rl,#d9dee2);font:14px/1.3 system-ui,sans-serif;color:var(--rt,#253949)}span{margin-right:10px}button{font:inherit;font-weight:500;white-space:nowrap;cursor:pointer;background:transparent;color:inherit;border:0;border-radius:7px;padding:0 12px;min-height:37px}button[aria-pressed=true]{background:var(--ra,#184c4a);color:var(--rx,#fff);font-weight:bold}button:focus-visible{outline:2px solid var(--ra,#165b57)}@media(max-width:430px){button{padding:0 8px}span{margin-right:2px}}@media(max-width:355px){span{display:none}}</style><div role="group" aria-label="阅读模式"><span>阅读模式</span></div>';
+ for(const [id,title] of Object.entries(modes)){
+ const b=document.createElement('button');b.type='button';b.textContent=title;b.dataset.mode=id;
+ b.onclick=e=>{e.stopPropagation();apply(id);try{localStorage.setItem(key,id)}catch{}};
+ buttons.push(b);sh.querySelector('div').appendChild(b);
+ }
+ apply(mode);document.body.prepend(host);
+},{once:true});
+})();
+</script>
+"""
+def reading_page(source):
+    return source.replace('</head>',READING_HEAD+'</head>',1)
+
 def page(title,content,u=None,script=''):
     nav=f'<a href="{PREFIX}/">3HFIT 教培中心</a><span>{esc(u["name"])} · {esc(u["grp"])}</span><button id="logout">退出教培</button>' if u else '<span>3HFIT 教培中心</span>'
     cfg=f'<script>window.cfg={safejson({"prefix":PREFIX,"csrf":u["csrf"] if u else ""})};async function api(path,method="GET",data){{let r=await fetch(cfg.prefix+path,{{method,credentials:"same-origin",headers:{{"Content-Type":"application/json","X-CSRF-Token":cfg.csrf}},body:data===undefined?undefined:JSON.stringify(data)}});let j=await r.json();if(!r.ok)throw Error(j.detail||"操作失败");return j;}}document.getElementById("logout")?.addEventListener("click",async()=>{{try{{await api("/api/logout","POST",{{}});location.href=cfg.prefix+"/"}}catch(e){{alert(e.message)}}}});</script>'
-    return HTMLResponse(f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)}</title><style>html{{color-scheme:light}}*{{box-sizing:border-box}}body{{margin:0;background:#f4f4f2;font:15px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif;color:#202020}}header{{display:flex;gap:18px;align-items:center;justify-content:space-between;background:#fff;padding:15px max(18px,calc((100% - 1100px)/2));border-bottom:1px solid #d6d6d2}}header a{{font-weight:750;white-space:nowrap}}main{{max-width:1120px;margin:36px auto;padding:0 20px}}section,.panel{{background:#fff;padding:24px;border:1px solid #deded9;margin:18px 0}}h1{{font-size:30px;line-height:1.3;margin:8px 0 20px}}h2{{font-size:20px}}a{{color:#144e58;text-decoration:underline;text-underline-offset:3px}}label{{display:block;font-weight:650;margin:12px 0 5px}}input,textarea,select,button{{font:inherit;padding:9px 12px;border:1px solid #a6a6a0;border-radius:3px;background:#fff;color:#222}}textarea,input,select{{width:100%}}button{{cursor:pointer;background:#292929;color:#fff}}button:disabled{{opacity:.5}}table{{width:100%;border-collapse:collapse}}th,td{{padding:9px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}}.scroll{{overflow:auto}}.muted{{color:#666}}.err{{color:#a32222}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}}.metric{{font-size:28px;font-weight:700}}.row{{display:flex;gap:10px;flex-wrap:wrap;align-items:center}}.row>*{{width:auto}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}@media(max-width:600px){{main{{margin:20px auto}}section{{padding:17px}}header{{padding:12px;flex-wrap:wrap}}}}</style><header>{nav}</header><main><h1>{esc(title)}</h1>{content}</main>{cfg}<script>{script}</script></html>',headers={'Cache-Control':'no-store'})
+    return HTMLResponse(f'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)}</title><style>html{{color-scheme:light}}*{{box-sizing:border-box}}body{{margin:0;background:#f4f4f2;font:15px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif;color:#202020}}header{{display:flex;gap:18px;align-items:center;justify-content:space-between;background:#fff;padding:15px max(18px,calc((100% - 1100px)/2));border-bottom:1px solid #d6d6d2}}header a{{font-weight:750;white-space:nowrap}}main{{max-width:1120px;margin:36px auto;padding:0 20px}}section,.panel{{background:#fff;padding:24px;border:1px solid #deded9;margin:18px 0}}h1{{font-size:30px;line-height:1.3;margin:8px 0 20px}}h2{{font-size:20px}}a{{color:#144e58;text-decoration:underline;text-underline-offset:3px}}label{{display:block;font-weight:650;margin:12px 0 5px}}input,textarea,select,button{{font:inherit;padding:9px 12px;border:1px solid #a6a6a0;border-radius:3px;background:#fff;color:#222}}textarea,input,select{{width:100%}}button{{cursor:pointer;background:#292929;color:#fff}}button:disabled{{opacity:.5}}table{{width:100%;border-collapse:collapse}}th,td{{padding:9px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}}.scroll{{overflow:auto}}.muted{{color:#666}}.err{{color:#a32222}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}}.metric{{font-size:28px;font-weight:700}}.row{{display:flex;gap:10px;flex-wrap:wrap;align-items:center}}.row>*{{width:auto}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}@media(max-width:600px){{main{{margin:20px auto}}section{{padding:17px}}header{{padding:12px;flex-wrap:wrap}}}}</style>{READING_HEAD}<header>{nav}</header><main><h1>{esc(title)}</h1>{content}</main>{cfg}<script>{script}</script></html>',headers={'Cache-Control':'no-store'})
 
 @app.middleware('http')
 async def protect(req,call_next):
@@ -230,7 +293,7 @@ async def read_only(req:Request):
     code=parse_qs((await req.body())[:256].decode(errors='ignore')).get('code',[''])[0].strip().upper()
     if time.time()>DEADLINE or not hmac.compare_digest(dig(code),READ_HASH):
         return page('阅读提示','<section>阅读码有误或已过期。<a href="/academy/read">重新输入</a> · <a href="/academy/">个人账号登录</a></section>')
-    return HTMLResponse(bundle['book.html'])
+    return HTMLResponse(reading_page(bundle['book.html']))
 
 def progress_panel():
     def stamp(t):
@@ -469,10 +532,10 @@ async def student_page(req:Request):
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
-    return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
+    return HTMLResponse(reading_page(source),headers={'Cache-Control':'private, no-store'})
 @app.get(PREFIX+'/book')
 async def book(req:Request):
-    who(req);return HTMLResponse(bundle['book.html'])
+    who(req);return HTMLResponse(reading_page(bundle['book.html']))
 @app.get(PREFIX+'/asset/{name}')
 async def asset(req:Request,name:str):
     who(req)
@@ -621,7 +684,7 @@ async def staff(req:Request):
     # Separate local cache per authenticated account; remove cached student records on each reload.
     source=source.replace("const KEY='3hfit-w01-v2-staff'","const KEY='3hfit-w01-online-staff-'+ONLINE.user.id")
     source=source.replace("let current='';","let current='';st.students=[];st.replies=[];",1)
-    return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
+    return HTMLResponse(reading_page(source),headers={'Cache-Control':'private, no-store'})
 
 @app.get(PREFIX+'/discussion')
 async def discussion(req:Request):
