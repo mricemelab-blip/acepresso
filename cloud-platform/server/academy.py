@@ -192,21 +192,83 @@ def session(c,u):
     r.set_cookie(COOKIE,token,httponly=True,secure=SECURE,samesite='lax',path=PREFIX+'/',max_age=age)
     return r
 
+# Public class information contains neither tickets nor individual results.
+NOTICE_CSS = '.tpnotice,.tpnotice *{box-sizing:border-box}\n.tpnotice{color:#19354b;background:#fff;font:16px/1.85 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.01em;overflow-wrap:anywhere;max-width:780px;margin:0 auto}\n.tpnotice .tpdate,.tpnotice footer{font-size:13px;letter-spacing:.055em;color:#536c7b}\n.tpnotice h2{font-size:clamp(22px,4vw,29px);font-weight:730;line-height:1.35;color:#12364c;margin:12px 0}\n.tpnotice h3{font-size:19px;font-weight:720;color:#13354d;margin:25px 0 8px}\n.tpnotice p{font-size:inherit;line-height:inherit;color:inherit;margin:7px 0 12px}\n.tpnotice ol{list-style:decimal outside;padding-left:1.4em;margin:0}.tpnotice li{margin:7px 0}.tpnotice a{text-decoration:underline;color:#08695c}\n.tpnotice .tpfirst{padding:14px 17px;border-left:4px solid #16836c;border-radius:0 5px 5px 0;background:#ebf6f3;color:#124c45;margin:17px 0}\n.tpnotice .tpfirst p{margin-bottom:0}.tpnotice b,.tpnotice dt{font-weight:710}.tpnotice dl{margin:15px 0}.tpnotice dt{padding:11px 0 4px;color:#106451;border-top:1px solid #dfebe9}.tpnotice dd{margin:0 0 13px}\n.tpnotice footer{padding-top:14px;border-top:1px solid #e4eeee;text-align:right;margin:15px 0 0}\n.tptrial{box-sizing:border-box;margin:12px 0 18px;padding:14px 17px;border:1px solid #c7dfd9;border-radius:10px;background:#eff8f6;color:#144c44;font:15px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif;overflow-wrap:anywhere}\n.tptrial summary{color:#104b44;font-weight:720;cursor:pointer;list-style:revert;display:list-item}\n.tptrial .tpnotice{padding:clamp(14px,3vw,32px);margin:12px auto 0;border-radius:7px}\n.tptrial a{font-weight:650;color:#0b5d53;text-decoration:underline}\n@media(max-width:580px){.tptrial{padding:11px}.tpnotice{font-size:15px}.tpnotice .tpfirst{padding:11px}}'
+NOTICE_GUIDE = '<article class="tpnotice">\n  <div class="tpdate">3HFIT 教培中心\u3000·\u3000第一学期\u3000/\u30002026.12.14 — 12.20</div>\n  <h2>教培工作台试运行通知</h2>\n  <p>各位同学好，第一周的六科教材、作业和小组研讨材料都已放到工作台。本周开始试运行，请大家用自己的账号学习和提交。遇到页面打不开、内容缺失或提交失败，请及时告诉我们。</p>\n  <div class="tpfirst"><b>今天先完成两件事</b><p>登录后核对姓名和小组。点「进入第一周」，再打开「03 教材」读《哲学导论》，带着一个问题参加周二早课。手机上可以用顶部下拉菜单切换栏目。</p></div>\n  <h3>第一次怎样登录</h3>\n  <ol>\n   <li>打开<a href="/academy/">教培学习中心</a>，点「首次注册」。填写真实姓名，粘贴老师单独发给你的个人邀请码，保留 <b>TP-</b> 开头的完整一串字符。设置 10 至 128 位密码，点「注册并进入」。</li>\n   <li>邀请码绑定小组和身份，生成后 7 天内有效，只能用一次。没收到、已过期或小组不对，请私信老师核对。请勿交换邀请码或把它发到群里。</li>\n   <li>已注册的同学直接用姓名或登录账号和密码登录。遇到重名，请记下系统分配的完整登录账号。换设备也用原账号。</li>\n  </ol>\n  <h3>第一周怎么学</h3>\n  <p>时间均为北京时间。周二、周四、周六、周日的四场直播都须全程参加。入会链接及周四、周日的具体时间请看小组通知。</p>\n  <dl>\n   <dt>周一\u300012 月 14 日\u3000教材与作业</dt>\n   <dd>「03 教材」内可以直接阅读哲学、科学哲学、生物化学、功能解剖学、运动营养学和运动生理学的第一章。每读完一科，就可以到「07 本周作业」完成该科 12 题。</dd>\n   <dt>周二\u300012 月 15 日\u300006:30\u3000哲学导论</dt>\n   <dd>课前想一想，怎样判断一个人真的学会了某个动作？请准备一个容易使人误判的例子，带到课堂讨论。</dd>\n   <dt>周三\u300012 月 16 日\u3000独立准备</dt>\n   <dd>进入「04 内容回顾与小组研讨」。每科先读回顾，做一轮 6 空随机自测，点「提交并核对答案」。读完案例后，先独立写下自己的观点和依据，保留到周四讨论。</dd>\n   <dt>周四\u300012 月 17 日\u3000小组研讨</dt>\n   <dd>每人先陈述，再讨论。回到「04」逐科补上讨论后的修订及理由，完成复述后勾选确认，点「提交本章知识回顾与研讨记录」。在「05 周四研讨记录」填写自己的角色、发言和小组成果。组长另从顶部「学术研讨区」选择「本组公开研讨成果」，发布本组纪要。</dd>\n   <dt>周五\u300012 月 18 日\u3000跨组互评</dt>\n   <dd>在「06 跨组学术评价」展开另一组的公开纪要，点「选用这份纪要」。独立完成四项评分和三条文字评价，核对组名后点「提交并锁定独立评价」。提交后不能修改，仅本人和主管理员可见。请勿在群里交流分数或传阅评语。</dd>\n   <dt>周六\u300012 月 19 日\u300006:30\u3000生物化学</dt>\n   <dd>当天结束前打开「10 每周自评报告」，如实填写出勤、学习时长和反思。周日一栏先选「尚未举行（周日前预提交）」，点「提交并保存每周自评报告」。</dd>\n   <dt>周日\u300012 月 20 日\u3000轮值小组复习直播</dt>\n   <dd>带上错题和至少一个未解决的问题。直播后在「08 周日复习直播」保存参与记录，再回到「10」补录实际出勤，更新反思并再次提交自评。</dd>\n  </dl>\n  <div class="tpfirst"><b>周日 12 月 20 日 23:59 前交齐六科作业</b><p>进入「07 本周作业」，每科完成 12 题就点本章提交按钮，确认出现「服务器已接收」和回执编号。六科共 72 题，回到「第一周」确认作业显示 6/6 章已提交，研讨记录也达到 6/6。自动同步只保存草稿。修改答案后请重新提交该科。</p></div>\n  <h3>使用中遇到问题</h3>\n  <p>课程疑问请在「09 导师反馈」点「发送导师留言」，从顶部「刷新导师反馈」查看回复。提交后没有回执，请保留原页面，网络恢复后重试。仍有问题请私信老师，写明姓名、小组、设备、出错栏目和时间，附遮住密码、邀请码和个人成绩的截图。共用设备用完请点「保存并退出」。</p>\n  <footer>3HFIT 教培中心\u3000·\u30002026 年 12 月 14 日</footer>\n</article>'
+NOTICE_MESSAGE = '【3HFIT 教培中心｜第一周工作台试运行】\n各位同学好，第一周的六科教材、作业和研讨材料已经上线。请大家今天先登录，核对姓名和小组，点「进入第一周」→「03 教材」，预习《哲学导论》。\n工作台\u3000https://acepresso-learning-testing.up.railway.app/academy/\n操作说明和每日安排\u3000https://acepresso-learning-testing.up.railway.app/academy/notice\n\n第一次使用请点「首次注册」，填写真实姓名、个人邀请码和至少 10 位的密码，点「注册并进入」。邀请码一人一码，7 天内有效，请勿在群内转发。已注册的同学用原账号和密码登录即可。\n\n本周请记好四场必修直播，均须全程参加。周二 12 月 15 日 06:30 上哲学，周四 17 日小组研讨，周六 19 日 06:30 上生物化学，周日 20 日轮值小组复习。时间均为北京时间，入会链接和周四、周日的时间请看小组通知。\n\n周三先独立自测、写观点，周四讨论后逐科交研讨记录，组长发布纪要。周五独立完成跨组评价，提交即锁定。周六预交自评，周日直播后补录出勤再交一次。\n\n六科作业每科 12 题，请在 12 月 20 日 23:59 前逐科提交。每科都要收到回执，最后确认显示 6/6 章已提交。试运行中遇到问题请私信老师，截图请遮住密码、邀请码和个人成绩。'
+NOTICE_PANEL = ('<details class="tptrial"><summary>教培工作台试运行通知　·　展开查看注册说明与每日安排</summary>'+NOTICE_GUIDE+'</details>')
+
+@app.get(PREFIX+'/notice')
+async def trial_notice(req:Request):
+    try: u=who(req)
+    except HTTPException: u=None
+    nav=('<a class="go" href="'+PREFIX+'/">返回工作台</a>' if u else
+         '<a class="go" href="'+PREFIX+'/#register">首次注册</a><a href="'+PREFIX+'/">已有账号，去登录</a>')
+    style=NOTICE_CSS+"""
+    *{box-sizing:border-box}body{margin:0;background:#eff4f6;color:#173b54}
+    header{background:#11324b;color:white}main{max-width:820px;margin:22px auto;padding:0 16px 22px}
+    main>h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .tpnotice{padding:clamp(18px,4vw,39px);border:1px solid #dce7ed;border-radius:13px}
+    .nnav{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center;margin:16px 0}
+    .nnav a.go{background:#106359;border-radius:8px;color:#fff;text-decoration:none;padding:10px 22px;font-weight:700}
+    @media print{header,.nnav{display:none}.tpnotice{font-size:12px;border:none;padding:0}dt,h3{break-after:avoid}dd{break-inside:avoid}main{margin:0}}
+    """
+    strip='<div class="nnav">'+nav+'</div>'
+    return page('第一周教培工作台试运行通知','<style>'+style+'</style>'+strip+NOTICE_GUIDE+strip)
+
+def student_notice(source):
+    source=source.replace('</head>','<style>'+NOTICE_CSS+'</style></head>',1)
+    source=source.replace('<div class="v5weeklist">','<div class="tptrial"><b>第一周工作台试运行</b><br>六科材料已上线。请先核对姓名和小组，再点「进入第一周」阅读哲学。12 月 20 日 23:59 前请确认六科作业都已收到回执。</div>'+NOTICE_PANEL+'<div class="v5weeklist">',1)
+    source=source.replace('<div class="quick" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">',NOTICE_PANEL+'<div class="quick" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">',1)
+    return source.replace('专业课堂｜哲学导论（直播需全程参与）','06:30　专业课堂｜哲学导论（直播需全程参与）').replace('专业课堂｜生物化学（直播需全程参与）','06:30　专业课堂｜生物化学（直播需全程参与）').replace('本周课程日历</h2>','本周课程日历（北京时间）</h2>')
+
+def invite_tools():
+    return ('<style>section,textarea,input,select{box-sizing:border-box}#notices{display:grid;gap:14px;margin:16px 0}#notices>div{border:1px solid #cfe1df;background:#f5faf8;padding:14px;overflow-wrap:anywhere}#notices textarea,#classnote{font-size:15px;line-height:1.65;margin:8px 0;background:#fff}#notices button,#classcopy{background:#105f58;border-radius:5px}#codes{font-size:14px}.row>*{max-width:100%}</style>'
+            '<section><h2>第一周试运行通知</h2><p>通知已在登录页与学员学习中心发布。可复制下方班级通知发到班级群。每人的邀请码请在生成后分别私发。</p>'
+            '<p><a href="'+PREFIX+'/notice" target="_blank" rel="noopener">查看学员操作说明</a></p>'
+            '<details><summary>查看班级通知</summary><textarea id="classnote" readonly rows="12">'+esc(NOTICE_MESSAGE)+'</textarea></details>'
+            '<button type="button" id="classcopy">复制班级通知（不含邀请码）</button><span id="classinfo" aria-live="polite"></span></section>')
+
+INVITE_UI = r"""
+const copyNotice=async(field,info)=>{
+ try{await navigator.clipboard.writeText(field.value);info.textContent='　已复制，请核对收件人后发送。'}
+ catch(e){let d=field.closest('details');if(d)d.open=true;field.focus();field.select();info.textContent='　请手动复制已选中的内容。'}
+};
+el('classcopy').onclick=()=>copyNotice(el('classnote'),el('classinfo'));
+function privateNotices(lines){
+ const wrap=el('notices');wrap.replaceChildren();
+ for(const line of lines){
+  const [ref,grp,role,token]=line.split('　');
+  if(!token || !/^TP-[A-F0-9]{24}$/.test(token))continue;
+  const box=document.createElement('div'),title=document.createElement('b'),field=document.createElement('textarea'),copy=document.createElement('button'),info=document.createElement('span');
+  title.textContent=grp+' · '+role+' · 编号 '+ref+'　仅供本人';
+  let guidance=role==='导师'?'请登录后核对负责的小组，进入教师工作台查看本组学习记录。':('请核对姓名和小组，再点「进入第一周」→「03 教材」预习《哲学导论》。周二 12 月 15 日 06:30 上课，六科作业请在 12 月 20 日 23:59 前逐章提交并核对回执，均为北京时间。'+(role==='组长'?'周四研讨后请在「学术研讨区」选择「本组公开研讨成果」，发布本组纪要。':''));
+  const base=location.origin+cfg.prefix+'/';
+  field.value='【3HFIT 教培中心｜第一周工作台试运行】\n'+grp+' · '+role+'个人邀请码（仅限本人，请勿转发）\n'+token+'\n\n首次注册　'+base+'#register\n填写真实姓名，粘贴上方 TP- 开头的完整邀请码，设置至少 10 位密码，点「注册并进入」。邀请码自生成起 7 天有效，只能使用一次。以后用姓名或系统分配的登录账号和密码登录。\n\n'+guidance+'\n每日安排及操作说明　'+base+'notice';
+  field.readOnly=true;field.rows=8;field.setAttribute('aria-label',title.textContent);copy.type='button';copy.textContent='复制这一人的通知与邀请码';info.setAttribute('aria-live','polite');
+  copy.onclick=()=>copyNotice(field,info);box.append(title,field,copy,info);wrap.append(box);
+ }
+}
+"""
+
+
 @app.get(PREFIX+'/')
 async def home(req:Request):
     try:u=who(req)
     except HTTPException:
-        return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:490px;margin:6vh auto}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}form button{width:100%;margin-top:20px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
-        <small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65">第一周教材、作业与研讨已发布。登录后从“教材”进入哲学与科学哲学导论。六科作业请在 12 月 20 日 23:59 前逐章提交（北京时间）。</p>
+        return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}form button{width:100%;margin-top:20px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
+        <small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p>
         <section><form id="login"><h2 id="mode">账号登录</h2>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
-        <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="请粘贴老师发给你的邀请码" autocomplete="off"></div>
+        <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="粘贴 TP- 开头的完整个人邀请码" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
         <label for="password" id="pl">密码</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required>
         <button id="go">登录</button><p id="err" class="err" role="alert"></p></form>
-        <button id="switch">首次注册</button><br><small>个人设备可保持登录 30 天。共用设备请在使用后退出。</small></section>
+        <button id="switch">首次注册</button><br><small>首次注册请使用老师单独发给你的 TP- 个人邀请码，生成后 7 天内有效。已注册请直接登录。个人设备可保持登录 30 天，共用设备请在使用后退出。</small></section>
         <a href="/academy/director">使用原平台管理员账号进入</a>""",script="""
         const el=id=>document.getElementById(id);let reg=false;
         el('switch').onclick=()=>{reg=!reg;el('first').hidden=!reg;el('invite').required=reg;el('nl').textContent=reg?'真实姓名':'姓名或登录账号';el('pl').textContent=reg?'设置密码（至少 10 位）':'密码';el('password').autocomplete=reg?'new-password':'current-password';el('password').value='';el('mode').textContent=reg?'首次注册':'账号登录';el('switch').textContent=reg?'已有账号，去登录':'首次注册';el('go').textContent=reg?'注册并进入':'登录';el('err').textContent=''};
+        if(location.hash==='#register')el('switch').click();
+        el('invite').addEventListener('input',()=>{const matches=el('invite').value.match(/TP-[0-9A-F]{24}(?![0-9A-F])/ig)||[];if(matches.length===1)el('invite').value=matches[0].toUpperCase()});
         el('login').onsubmit=async e=>{e.preventDefault();el('go').disabled=true;try{let login=el('username').value.trim();let r=await api(reg?'/api/register':'/api/login','POST',{login,password:el('password').value,invite:el('invite').value});if(reg&&r.login!==login)alert('存在同名学员。请记下你的登录账号：'+r.login);location.replace(cfg.prefix+'/')}catch(e){el('err').textContent=e.message}finally{el('go').disabled=false}}
         """)
     return RedirectResponse(PREFIX+('/admin' if u['role'] in ('admin','mentor') else '/student'),303)
@@ -273,7 +335,7 @@ async def enrol(req:Request):
 @app.get(PREFIX+'/enrol')
 async def roster(req:Request):
     u=who(req,['admin'])
-    content="""<a href="/academy/admin">返回管理后台</a><section><h2>生成个人邀请码</h2><p>同组请使用完全一致的组名。每人一码，有效期 7 天。请单独发送，勿在群内公开。</p><form id="issue" class="row"><input id="grp" required maxlength="40" list="groups" placeholder="小组名称"><select id="role"><option value="student">学员</option><option value="leader">组长</option><option value="mentor">导师（可批改本组作业）</option></select><input aria-label="人数" id="count" type="number" min="1" max="50" value="1" required><button>生成邀请码</button></form><div id="result" hidden><p>完整邀请码仅显示一次，请先复制保存。发给学员时只需发送 TP- 开头的部分。</p><textarea id="codes" readonly rows="6"></textarea><button id="copy">复制全部</button>　<a href="/academy/enrol">已保存，刷新名单</a></div></section>"""
+    content=invite_tools()+"""<a href="/academy/admin">返回管理后台</a><section><h2>生成个人邀请码</h2><p>同组请使用完全一致的组名。每人一码，有效期 7 天。请单独发送，勿在群内公开。</p><form id="issue" class="row"><input id="grp" required maxlength="40" list="groups" placeholder="小组名称"><select id="role"><option value="student">学员</option><option value="leader">组长</option><option value="mentor">导师（可批改本组作业）</option></select><input aria-label="人数" id="count" type="number" min="1" max="50" value="1" required><button>生成邀请码</button></form><div id="result" hidden><p>完整邀请码仅显示一次，请先复制保存。发给学员时只需发送 TP- 开头的部分。</p><div id="notices"></div><details><summary>管理员备份（严禁整批转发）</summary><textarea id="codes" readonly rows="6"></textarea><button id="copy">复制全部备份</button></details>　<a href="/academy/enrol">已保存，刷新名单</a></div></section>"""
     with db() as c:
         rows=c.execute('SELECT t.*,a.login,a.name,a.active FROM tickets t LEFT JOIN accounts a ON t.used=a.id ORDER BY t.rowid DESC').fetchall()
     content+='<datalist id="groups">'+''.join('<option value="'+esc(g)+'">' for g in sorted(set(r['grp'] for r in rows)))+'</datalist><section class="scroll"><h2>邀请与账号管理</h2><table><tr><th>编号</th><th>组别</th><th>身份</th><th>姓名 / 账号</th><th>状态</th><th>操作</th></tr>'
@@ -284,7 +346,8 @@ async def roster(req:Request):
         content+='<tr>'+''.join('<td>'+esc(v)+'</td>' for v in (r['id'],r['grp'],roles_cn[r['role']],(r['name'] or '')+' / '+(r['login'] or ''),status))+'<td>'+btn+'</td></tr>'
     return page('小组与邀请码',content+'</table></section>',u,script="""
     const el=id=>document.getElementById(id);
-    el('issue').onsubmit=async e=>{e.preventDefault();let b=e.submitter;b.disabled=true;try{let r=await api('/api/enrol','POST',{action:'issue',grp:el('grp').value,role:el('role').value,count:Number(el('count').value)});el('codes').value=r.codes.join('\\n');el('result').hidden=false}catch(e){alert(e.message);b.disabled=false}};
+    """+INVITE_UI+"""
+    el('issue').onsubmit=async e=>{e.preventDefault();let b=e.submitter;b.disabled=true;try{let r=await api('/api/enrol','POST',{action:'issue',grp:el('grp').value,role:el('role').value,count:Number(el('count').value)});el('codes').value=r.codes.join('\\n');el('result').hidden=false;privateNotices(r.codes)}catch(e){alert(e.message);b.disabled=false}};
     el('copy').onclick=async()=>{el('codes').select();try{await navigator.clipboard.writeText(el('codes').value);el('copy').textContent='已复制'}catch(e){alert('请手动复制选中的邀请码')}};
     document.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{if(confirm('确认'+b.textContent+'？'))try{await api('/api/enrol','POST',b.dataset);location.reload()}catch(e){alert(e.message)}});
     """)
@@ -322,7 +385,7 @@ async def student_page(req:Request):
     s=d['state']
     if s:s['replies']=p['state']['replies']
     cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'peerReceipts':peer_receipts,'receipts':p['receipts'],'replies':p['state']['replies']}
-    source=bundle['student.html'];source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
+    source=student_notice(bundle['student.html']);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
@@ -402,7 +465,7 @@ async def admin(req:Request):
     u=who(req,['admin','mentor'])
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section><section><h2>账号管理</h2><p>本地接入测试版使用命令行开设账号。正式接入时以原平台统一身份为准，不自动迁移或覆盖密码。</p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'未学习')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=refresh;refresh();'''
-    if u['role']=='admin':content='<section><a href="/academy/enrol">小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
+    if u['role']=='admin':content='<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
     return page('第一周 · 教培管理后台',content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
