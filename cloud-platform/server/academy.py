@@ -280,6 +280,8 @@ def add_w01_access():
             c.execute("INSERT OR IGNORE INTO tickets(id,hash,grp,role,expires) VALUES(?,?,'教培1组','student',?)",(ref,hashed,EXPIRE))
         count=c.execute("SELECT count(*) FROM tickets WHERE id IN (?,?,?,?) AND grp='教培1组' AND role='student'",[i for i,h in EXTRA]).fetchone()[0]
         ok=c.execute("SELECT count(*) FROM accounts WHERE id=? AND login=? AND role='admin' AND active=1",ADMIN_DATA[:2]).fetchone()[0]
+        ready=c.execute("SELECT COUNT(*) FROM academy_seats WHERE batch='W01-direct' AND activated IS NOT NULL").fetchone()[0]
+        print('W01_DIRECT_SETUP completed=%d'%ready,flush=True)
         print('W01_ACCESS extra=%s director=%s reader=enabled'%(count,ok),flush=True)
 add_w01_access()
 
@@ -321,7 +323,7 @@ def session(c,u):
     token=secrets.token_urlsafe(40)
     age=86400*(1 if u['role']=='admin' else 30)
     c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(dig(token),u['id'],secrets.token_urlsafe(32),time.time()+age))
-    r=JSONResponse({'ok':True,'login':u['login']})
+    r=JSONResponse({'ok':True,'login':u['login'],'next':'/admin' if u['role'] in ('admin','mentor') else '/student'})
     r.set_cookie(COOKIE,token,httponly=True,secure=SECURE,samesite='lax',path=PREFIX+'/',max_age=age)
     return r
 
@@ -389,20 +391,75 @@ function privateNotices(lines){
 async def home(req:Request):
     try:u=who(req)
     except HTTPException:
-        return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}form button{width:100%;margin-top:20px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
+        return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}#err{font-weight:bold;margin:8px 0}#direct:not([hidden]){display:block;padding:14px 0}#go:disabled{opacity:1;cursor:wait}form button{width:100%;margin-top:8px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
         <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p>
-        <section><form id="login"><h2 id="mode">账号登录</h2><p>收到 JP27 开头账号的同学，请直接输入账号和初始密码登录，无需邀请码。首次登录后填写姓名并设置个人密码。</p>
+        <section><form id="login"><h2 id="mode">账号登录</h2><div id="credentials"><p>收到 JP27 开头账号的同学，请直接输入账号和初始密码登录，无需邀请码。首次登录后填写姓名并设置个人密码。</p>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
         <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="粘贴 TP- 开头的完整个人邀请码" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
         <label for="password" id="pl">密码</label><input id="password" type="password" autocomplete="current-password" maxlength="128" required>
-        <div id="activate" hidden><p id="rolehint"></p><label for="realname">真实姓名</label><input id="realname" maxlength="40" autocomplete="name"><label for="newpw">设置个人密码（10 至 128 位）</label><input type="password" id="newpw" maxlength="128" autocomplete="new-password"><label for="again">再输一次个人密码</label><input type="password" id="again" autocomplete="new-password" maxlength="128"><a href="/academy/">返回并更换账号</a></div><button id="go">登录</button><p id="err" class="err" role="alert"></p></form>
+        </div><div id="activate" hidden><p id="rolehint"></p><label for="realname">真实姓名</label><input id="realname" maxlength="40" autocomplete="name"><label for="newpw">设置个人密码（10 至 128 位）</label><input type="password" id="newpw" maxlength="128" autocomplete="new-password"><label for="again">再输一次个人密码</label><input type="password" id="again" autocomplete="new-password" maxlength="128"><a href="/academy/">返回并更换账号</a></div><p id="err" class="err" role="alert"></p><button id="go" type="submit" class="primary">登录</button><a id="direct" hidden href="/academy/">进入工作台</a></form>
         <button id="switch">首次注册（仅限持邀请码者）</button><br><small>仅使用 TP- 邀请码注册时需在 7 天内完成。已注册请直接登录。个人设备可保持登录 30 天，共用设备请在使用后退出。</small></section>
         <a href="/academy/director">使用原平台管理员账号进入</a>""",script="""
         const el=id=>document.getElementById(id);let reg=false;
-        el('switch').onclick=()=>{reg=!reg;el('first').hidden=!reg;el('invite').required=reg;el('nl').textContent=reg?'真实姓名':'姓名或登录账号';el('pl').textContent=reg?'设置密码（至少 10 位）':'密码';el('password').autocomplete=reg?'new-password':'current-password';el('password').value='';el('mode').textContent=reg?'首次注册':'账号登录';el('switch').textContent=reg?'已有账号，去登录':'首次注册';el('go').textContent=reg?'注册并进入':'登录';el('err').textContent=''};
+        el('switch').onclick=()=>{el('direct').hidden=true;reg=!reg;el('first').hidden=!reg;el('invite').required=reg;el('nl').textContent=reg?'真实姓名':'姓名或登录账号';el('pl').textContent=reg?'设置密码（至少 10 位）':'密码';el('password').autocomplete=reg?'new-password':'current-password';el('password').value='';el('mode').textContent=reg?'首次注册':'账号登录';el('switch').textContent=reg?'已有账号，去登录':'首次注册';el('go').textContent=reg?'注册并进入':'登录';el('err').textContent=''};
         if(location.hash==='#register')el('switch').click();
         el('invite').addEventListener('input',()=>{const matches=el('invite').value.match(/TP-[0-9A-F]{24}(?![0-9A-F])/ig)||[];if(matches.length===1)el('invite').value=matches[0].toUpperCase()});
-        el('login').onsubmit=async e=>{e.preventDefault();el('go').disabled=true;try{let login=el('username').value.trim();const activate=!el('activate').hidden;if(activate&&el('newpw').value!==el('again').value)throw Error('两次输入的新密码不同');let r=await api(reg?'/api/register':'/api/login','POST',{login,password:el('password').value,invite:el('invite').value,activate,realname:el('realname').value,newpassword:el('newpw').value});if(r.setup){el('activate').hidden=false;el('switch').hidden=true;el('err').textContent='';el('mode').textContent='首次登录 · 确认身份';el('rolehint').textContent=r.group+' · '+r.role+'。请确认组别及身份，设置后初始密码失效。请记住上方账号。';el('go').textContent='确认并进入工作台';el('username').readOnly=true;el('password').readOnly=true;el('realname').focus();return}if(reg&&r.login!==login)alert('存在同名学员。请记下你的登录账号：'+r.login);location.replace(cfg.prefix+'/')}catch(e){el('err').textContent=e.message}finally{el('go').disabled=false}}
+        const form=el('login'),go=el('go'),err=el('err'),sw=el('switch'),direct=el('direct');
+        let busy=false,initial='',account='';
+        function unlock(){
+          busy=false;go.disabled=false;sw.disabled=false;form.removeAttribute('aria-busy');
+          go.textContent=reg?'注册并进入':initial?'确认并进入工作台':'登录';
+        }
+        function message(s){err.textContent=s;err.scrollIntoView({block:'nearest'})}
+        window.addEventListener('pageshow',()=>{if(!busy)unlock()});
+        async function send(path,data){
+          const ctl=new AbortController();let timer;
+          try{
+            const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error('网络等待超时。请重新打开工作台。若刚提交过个人密码，请先用新密码登录，无需再次注册。'));ctl.abort()},15000)});
+            const request=(async()=>{
+              const r=await fetch(cfg.prefix+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:ctl.signal});
+              let result;try{result=await r.json()}catch{throw Error('服务未能正常回应，请重新打开工作台。')}
+              if(!r.ok)throw Error(result.detail||'操作未完成，请稍后重试。');
+              return result;
+            })();
+            return await Promise.race([request,timeout]);
+          }finally{clearTimeout(timer)}
+        }
+        form.onsubmit=async e=>{
+          e.preventDefault();if(busy)return;
+          const activate=!!initial,login=account||el('username').value.trim(),password=initial||el('password').value;
+          const realname=el('realname').value.trim(),newpassword=el('newpw').value;
+          direct.hidden=true;
+          try{
+            if(activate&&!realname)throw Error('请填写真实姓名。');
+            if(activate&&newpassword.trim().length<10)throw Error('个人密码至少需要 10 位，首尾空格不计入长度。');
+            if(activate&&newpassword===initial)throw Error('个人密码需要与初始密码不同。');
+            if(activate&&newpassword!==el('again').value)throw Error('两次输入的个人密码不同，请核对。');
+            if(reg&&/^JP27/i.test(login))throw Error('已分配 JP27 账号，请切换到登录。');
+            busy=true;sw.disabled=true;go.disabled=true;form.setAttribute('aria-busy','true');
+            go.textContent=activate?'正在保存并登录…':reg?'正在注册…':'正在登录…';
+            err.textContent='';
+            const r=await send(reg?'/api/register':'/api/login',{login,password,invite:el('invite').value,activate,realname,newpassword});
+            if(r.setup){
+              account=login;initial=password;
+              el('activate').hidden=false;sw.hidden=true;el('credentials').hidden=true;
+              el('username').disabled=true;el('password').disabled=true;el('password').value='';
+              el('mode').textContent='首次登录 · 设置个人密码';
+              el('rolehint').textContent=r.group+' · '+r.role+'　账号 '+login+'。身份已确认，请填写姓名并设置新密码。';
+              el('realname').focus();return;
+            }
+            if(!r.ok)throw Error('未收到登录确认，请重新打开工作台。');
+            if(reg&&r.login!==login)alert('存在同名学员，请记下登录账号 '+r.login);
+            direct.textContent='进入工作台';direct.href=cfg.prefix+r.next;direct.hidden=false;
+            go.hidden=true;sw.hidden=true;el('activate').hidden=true;el('credentials').hidden=true;
+            initial='';el('password').value='';el('again').value='';el('newpw').value='';
+            el('mode').textContent='登录成功';message('正在进入工作台，若未自动跳转，请点击下方入口。');
+            location.replace(direct.href);
+          }catch(ex){
+            message(ex.message||'网络连接异常，请重试。');
+            direct.hidden=false;direct.href=cfg.prefix+'/';direct.textContent='重新打开工作台';
+          }finally{unlock()}
+        };
         """)
     return RedirectResponse(PREFIX+('/admin' if u['role'] in ('admin','mentor') else '/student'),303)
 
@@ -605,7 +662,10 @@ async def students(req:Request):
 
 @app.get(PREFIX+'/admin')
 async def admin(req:Request):
-    u=who(req,['admin','mentor'])
+    try:u=who(req,['admin','mentor'])
+    except HTTPException as exc:
+        if exc.status_code==401 and 'text/html' in req.headers.get('accept',''):return RedirectResponse(PREFIX+'/',303)
+        raise
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
