@@ -585,7 +585,7 @@ async def student_page(req:Request):
     s=d['state']
     if s:s['replies']=p['state']['replies']
     cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'peerReceipts':peer_receipts,'receipts':p['receipts'],'replies':p['state']['replies']}
-    source=student_notice(bundle['student.html']);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
+    source=seminar_card(u,student_notice(bundle['student.html']));source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
@@ -669,7 +669,7 @@ async def admin(req:Request):
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
-    return page('第一周 · 教培管理后台',content,u,js)
+    return page('第一周 · 教培管理后台',seminar_staff_link()+content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
 async def record(req:Request,uid:str):
@@ -740,7 +740,7 @@ async def reply(req:Request):
 @app.get(PREFIX+'/staff')
 async def staff(req:Request):
     u=who(req,['admin','mentor']);cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf']}
-    source=bundle['staff.html'];source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
+    source=bundle['staff.html'].replace('<body>','<body>'+seminar_staff_link(),1);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
     # Separate local cache per authenticated account; remove cached student records on each reload.
     source=source.replace("const KEY='3hfit-w01-v2-staff'","const KEY='3hfit-w01-online-staff-'+ONLINE.user.id")
     source=source.replace("let current='';","let current='';st.students=[];st.replies=[];",1)
@@ -900,3 +900,130 @@ async def judge(req:Request):
 
 @app.get(PREFIX+'/health')
 async def health():return {'status':'ok','week':WEEK}
+
+# Individual seminar: independent storage, academy identity and permissions.
+from contextlib import closing
+SEMINAR_DB=DATA.with_name("academy-w01-seminar.sqlite3")
+def seminar_init():
+    raw=base64.b64decode((ROOT/'seminar.dat').read_bytes())
+    payload=AESGCM(bytes.fromhex(os.environ['W01_SEMINAR_KEY'])).decrypt(raw[:12],raw[12:],b'W01-seminar')
+    with closing(sqlite3.connect(SEMINAR_DB,timeout=10)) as c:
+        c.execute('CREATE TABLE IF NOT EXISTS answers(uid TEXT PRIMARY KEY, rev INTEGER NOT NULL, payload TEXT NOT NULL, receipt TEXT UNIQUE, updated TEXT NOT NULL)')
+    os.chmod(SEMINAR_DB,0o600)
+    return json.loads(gzip.decompress(payload))
+try:
+    SEM_HTML,SEM_FIELDS,SEM_TITLES=seminar_init()
+except Exception as e:
+    SEM_HTML=None
+    print('W01_SEMINAR_DISABLED',type(e).__name__,flush=True)
+
+def seminar_read(uid):
+    with closing(sqlite3.connect(SEMINAR_DB)) as c:
+        row=c.execute('SELECT rev,payload,receipt FROM answers WHERE uid=?',(uid,)).fetchone()
+    return {'revision':row[0],'answers':json.loads(row[1]),'receipt':row[2]} if row else {'revision':0,'answers':{},'receipt':None}
+
+def seminar_card(u,source):
+    if not SEM_HTML:return source
+    try:state=seminar_read(u['id'])
+    except sqlite3.Error:return source
+    n=sum(bool(state['answers'].get(k,'').strip()) for k,i,t,opt,kind in SEM_FIELDS if not opt)
+    label='查看答卷' if state['receipt'] else '继续作答' if state['revision'] else '进入研讨'
+    start='#work' if state['revision'] else ''
+    status='已提交' if state['receipt'] else '待提交' if n==9 else '草稿' if state['revision'] else '未开始'
+    card=f"""<div class="w01seminar" style="margin:16px 0 22px;padding:clamp(18px,3vw,31px);border-radius:9px;background:#103c36;color:#fff;position:relative;overflow:hidden">
+    <svg viewBox="0 0 260 220" aria-hidden="true" style="position:absolute;right:2%;width:26%;height:84%;top:8%;pointer-events:none" fill="none" stroke="#9dc598" opacity=".65">{''.join(f'<circle cx="{x}" cy="110" r="{r}"/>' for x in [91,169] for r in range(32,91,10))}</svg>
+    <div style="position:relative"><small style="color:#daefa5">第一讲课后研讨　/　个人作业</small>
+    <div style="font-size:clamp(20px,3vw,28px);font-weight:700;margin:8px 0">第一周学术讨论<wbr>（新增部分）</div>
+    <div>已完成 {n} / 9 组　<progress value="{n}" max="9" style="width:88px;accent-color:#d6eea7"></progress>　{status}</div>
+    <div style="margin:16px 0"><a href="{PREFIX}/w01-seminar{start}" style="display:inline-block;background:#d6eea7;color:#103c36;padding:9px 15px;border-radius:5px;font-weight:bold">{label} →</a>　<a style="color:white;text-decoration:underline" href="{PREFIX}/w01-seminar#method">提交说明</a></div>
+    <small>北京时间 · 被 @ 的同学 12 月 19 日 06:30 前，其他同学 12 月 20 日 23:59 前。仅提交个人答卷。</small></div></div>"""
+    for tab in ['home','assignment']:
+        pat=r'(<section[^>]*id="v-'+tab+r'"[^>]*>\s*<div class="hero">.*?</h1>.*?</div>)'
+        source=re.sub(pat,lambda m:m[1]+card,source,count=1,flags=re.S)
+    return source
+
+def seminar_staff_link():
+    return f'<div style="padding:16px;background:#103c36;text-align:center"><a style="color:white;font-weight:bold" href="{PREFIX}/w01-seminar/answers">第一周学术讨论（新增部分） · 查看个人答卷 →</a></div>' if SEM_HTML else ''
+
+@app.get(PREFIX+'/w01-seminar')
+async def seminar_form(req:Request):
+    u=who(req,['student','leader'])
+    if not SEM_HTML:raise HTTPException(503,'研讨暂不可用')
+    config=dict(seminar_read(u['id']),name=u['name'],csrf=u['csrf'])
+    return HTMLResponse(SEM_HTML.replace('@@ROOT@@',PREFIX).replace('@@CONFIG@@',safejson(config)),headers={'Cache-Control':'no-store'})
+
+@app.post(PREFIX+'/api/w01-seminar')
+async def seminar_save(req:Request):
+    u=who(req,['student','leader']);csrf(req,u)
+    if not SEM_HTML:raise HTTPException(503)
+    obj=await body_json(req,900000)
+    a=obj.get('answers');rev=obj.get('revision');final=obj.get('final')
+    if type(a)!=dict or type(rev)!=int or type(final)!=bool or set(a)-{f[0] for f in SEM_FIELDS}:raise HTTPException(400,'答卷格式错误')
+    for k,i,t,opt,kind in SEM_FIELDS:
+        v=a.get(k,'')
+        if k in a and kind=='multi':
+            if type(v)!=list or len(v)>40 or any(type(w)!=str or len(w)>3000 for w in v):raise HTTPException(400,'选项格式错误')
+        elif type(v)!=str or len(v)>30000:raise HTTPException(400,'请检查内容，单项限三万字')
+        if final and not opt and not v.strip():raise HTTPException(400,'请完成全部九组回答')
+    uid=u['id'];payload=enc(a);receipt=secrets.token_hex(10) if final else None
+    with closing(sqlite3.connect(SEMINAR_DB,timeout=10)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute('SELECT rev,payload,receipt FROM answers WHERE uid=?',(uid,)).fetchone()
+        if row and row[2]:
+            if final and json.loads(row[1])==a:return {'receipt':row[2],'revision':row[0]}
+            raise HTTPException(409,'已有正式答卷，请刷新查看')
+        if rev!=(row[0] if row else 0):raise HTTPException(409,'草稿版本已变化，请导出后刷新核对')
+        c.execute('INSERT INTO answers VALUES(?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET rev=excluded.rev,payload=excluded.payload,receipt=excluded.receipt,updated=excluded.updated',(uid,rev+1,payload,receipt,now()))
+    return {'revision':rev+1,'receipt':receipt}
+
+@app.get(PREFIX+'/w01-seminar/answers')
+async def seminar_answers(req:Request,uid:str='',group:str='',question:int=0):
+    u=who(req,['admin','mentor'])
+    if not SEM_HTML:raise HTTPException(503)
+    with db() as c:
+        users=[dict(t) for t in c.execute("SELECT id,name,grp,login FROM accounts WHERE role IN ('student','leader') AND active=1 ORDER BY grp,name") if can_staff(u,t)]
+    path=PREFIX+'/w01-seminar/answers'
+    body=f'<a href="{PREFIX}/admin">← 教培管理后台</a><h2>第一周学术讨论 · 个人答卷</h2>'
+    if uid and not any(t['id']==uid for t in users):raise HTTPException(403)
+    def option(k,v,current):return f'<option value="{esc(str(k))}" {"selected" if k==current else ""}>{esc(v)}</option>'
+    body+='<form><select name="group">'+option('','全部小组',group)+''.join(option(g,g,group) for g in sorted(set(t['grp'] for t in users)))+'</select> <select name="question">'+option(0,'全部题组',question)+''.join(option(i+1,str(i+1)+' · '+t,question) for i,t in enumerate(SEM_TITLES))+'</select> <button>筛选</button></form>'
+    shown=[t for t in users if (not uid or uid==t['id']) and (not group or t['grp']==group)]
+    if uid:body+=f'<p><a href="{path}">返回全班列表</a></p>'
+    with closing(sqlite3.connect(SEMINAR_DB)) as c:
+        rows={r[0]:r[1:] for r in c.execute('SELECT uid,receipt,updated FROM answers WHERE receipt IS NOT NULL')}
+    body+=f'<p>已提交 {sum(t["id"] in rows for t in shown)} / {len(shown)} 人 · 仅显示正式答卷</p>'
+    for t in shown:
+        k=t['id'];title=esc(t['grp']+' · '+t['name']+' · '+t['login'])
+        if k not in rows:
+            body+=f'<p>{title}　未提交</p>';continue
+        stamp=datetime.fromisoformat(rows[k][1]).astimezone(ZoneInfo('Asia/Shanghai')).strftime('%m-%d %H:%M')
+        body+=f'<section><a href="{path}?uid={esc(k)}"><b>{title}</b>　查看完整答卷 →</a><p>已提交 · 北京时间 {stamp} · 回执 {esc(rows[k][0])}</p>'
+        if uid or question:
+            a=seminar_read(k)['answers']
+            for i,topic in enumerate(SEM_TITLES+['反思与提问']):
+                if question and i!=question-1:continue
+                content=''
+                for key,num,label,opt,kind in SEM_FIELDS:
+                    if num!=i or not a.get(key):continue
+                    v=a[key];v='、'.join(v) if isinstance(v,list) else v
+                    content+=f'<p><b>{esc(label)}</b></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">{esc(v)}</div>'
+                if content:body+=f'<h3>{esc(topic)}</h3>'+content
+        body+='</section>'
+    return page('第一周学术讨论',body,u)
+
+def seminar_verify_release():
+    import subprocess,threading
+    def run():
+        try:
+            result=subprocess.run([sys.executable,str(ROOT/'seminar_check.py')],timeout=75,capture_output=True,text=True)
+            if result.returncode==0 and 'W01_SEMINAR_SMOKE_OK' in result.stdout:
+                print('W01_SEMINAR_SMOKE_OK students=2 answers=18 teacher=pass isolation=pass previous=unchanged',flush=True)
+            else:
+                frames=re.findall(r'seminar_check.py", line (\d+)',result.stderr)
+                print('W01_SEMINAR_SMOKE_FAILED steps='+','.join(frames),flush=True)
+        except Exception as ex:
+            print('W01_SEMINAR_SMOKE_ERROR',type(ex).__name__,flush=True)
+    threading.Thread(target=run,daemon=True).start()
+
+if __name__.endswith('.academy') and SEM_HTML:
+    seminar_verify_release()
