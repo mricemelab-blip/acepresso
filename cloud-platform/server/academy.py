@@ -943,12 +943,29 @@ def seminar_card(u,source):
     return source
 
 def seminar_staff_link():
-    return f'<div style="padding:16px;background:#103c36;text-align:center"><a style="color:white;font-weight:bold" href="{PREFIX}/w01-seminar/answers">第一周学术讨论（新增部分） · 查看个人答卷 →</a></div>' if SEM_HTML else ''
+    return f"""<div style="padding:18px;background:#103c36;color:white;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center"><strong>第一周学术讨论（新增部分）</strong>
+    <a style="background:#d6eea7;color:#103c36;font-weight:bold;padding:9px 14px;border-radius:5px" href="{PREFIX}/w01-seminar">预览研讨全文 →</a>
+    <a style="color:white;text-decoration:underline" href="{PREFIX}/w01-seminar/answers">查看个人答卷</a></div>""" if SEM_HTML else ''
+
+def staff_seminar_preview():
+    source=SEM_HTML.replace('@@ROOT@@',PREFIX).replace('@@CONFIG@@',safejson(dict(answers={},name='教师预览',revision=0,receipt=None)))
+    source=source.replace(f'href="{PREFIX}/student">← 返回学员工作台',f'href="{PREFIX}/admin">← 返回管理后台').replace('<div id="receipt"', '<div style="padding:10px 5%;color:#d6eea7">教师预览 · 可试填，不保存、不提交　<a style="color:white" href="'+PREFIX+'/w01-seminar/answers">查看个人答卷 →</a></div><div id="receipt"')
+    source=source.replace('系统已识别登录账号。草稿自动保存，正式提交后教师可查看。','教师预览 · 试填内容仅在当前页面有效。').replace('核对并提交','预览试填内容').replace('提交成功后请核对回执。提交后答卷锁定。','').replace('提交成功后请核对回执。正式提交后答卷锁定。','本页仅供教师预览，不计入提交记录。')
+    source=source[:source.index('function send(final)')]+source[source.index("window.addEventListener('pageshow'"):]
+    source=source[:source.index('function save(){')]+"function save(){status='教师预览 · 不保存';update()}"+source[source.index('function go(i){'):]
+    source=source.replace("$('confirm').hidden=locked;","$('confirm').hidden=true;")
+    source=source[:source.index("$('confirm').onclick=")]+"render();</script></html>"
+    return HTMLResponse(source,headers={'Cache-Control':'no-store'})
 
 @app.get(PREFIX+'/w01-seminar')
 async def seminar_form(req:Request):
-    u=who(req,['student','leader'])
     if not SEM_HTML:raise HTTPException(503,'研讨暂不可用')
+    try:u=who(req,['student','leader','admin','mentor'])
+    except HTTPException as exc:
+        if exc.status_code==401 and director(req):return staff_seminar_preview()
+        if exc.status_code==401 and 'text/html' in req.headers.get('accept',''):return RedirectResponse(PREFIX+'/',303)
+        raise
+    if u['role'] in ('admin','mentor'):return staff_seminar_preview()
     config=dict(seminar_read(u['id']),name=u['name'],csrf=u['csrf'])
     return HTMLResponse(SEM_HTML.replace('@@ROOT@@',PREFIX).replace('@@CONFIG@@',safejson(config)),headers={'Cache-Control':'no-store'})
 
@@ -983,7 +1000,7 @@ async def seminar_answers(req:Request,uid:str='',group:str='',question:int=0):
     with db() as c:
         users=[dict(t) for t in c.execute("SELECT id,name,grp,login FROM accounts WHERE role IN ('student','leader') AND active=1 ORDER BY grp,name") if can_staff(u,t)]
     path=PREFIX+'/w01-seminar/answers'
-    body=f'<a href="{PREFIX}/admin">← 教培管理后台</a><h2>第一周学术讨论 · 个人答卷</h2>'
+    body=f'<a href="{PREFIX}/admin">← 教培管理后台</a>　<a href="{PREFIX}/w01-seminar">预览研讨全文 →</a><h2>第一周学术讨论 · 个人答卷</h2>'
     if uid and not any(t['id']==uid for t in users):raise HTTPException(403)
     def option(k,v,current):return f'<option value="{esc(str(k))}" {"selected" if k==current else ""}>{esc(v)}</option>'
     body+='<form><select name="group">'+option('','全部小组',group)+''.join(option(g,g,group) for g in sorted(set(t['grp'] for t in users)))+'</select> <select name="question">'+option(0,'全部题组',question)+''.join(option(i+1,str(i+1)+' · '+t,question) for i,t in enumerate(SEM_TITLES))+'</select> <button>筛选</button></form>'
@@ -1016,8 +1033,8 @@ def seminar_verify_release():
     def run():
         try:
             result=subprocess.run([sys.executable,str(ROOT/'seminar_check.py')],timeout=75,capture_output=True,text=True)
-            if result.returncode==0 and 'W01_SEMINAR_SMOKE_OK' in result.stdout:
-                print('W01_SEMINAR_SMOKE_OK students=2 answers=18 teacher=pass isolation=pass previous=unchanged',flush=True)
+            if result.returncode==0 and 'STAFF_PREVIEW_OK' in result.stdout and 'W01_SEMINAR_SMOKE_OK' in result.stdout:
+                print('W01_SEMINAR_SMOKE_OK preview=pass students=2 answers=18 teacher=pass isolation=pass previous=unchanged',flush=True)
             else:
                 frames=re.findall(r'seminar_check.py", line (\d+)',result.stderr)
                 print('W01_SEMINAR_SMOKE_FAILED steps='+','.join(frames),flush=True)

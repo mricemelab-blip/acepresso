@@ -36,6 +36,13 @@ async def check(m):
     path='/w01-seminar/answers'
     assert path in await request('Director','/admin')
     assert path in await request('Tutor','/staff')
+    for staff,entry in [('Director','/admin'),('Tutor','/staff')]:
+        assert '预览研讨全文' in await request(staff,entry)
+        preview=await request(staff,'/w01-seminar')
+        assert '本周学术讨论的背景介绍' in preview and '第九组问题' in preview and '教师预览' in preview
+        assert '/api/w01-seminar' not in preview and '@@CONFIG@@' not in preview
+        await request(staff,'/api/w01-seminar',{},403)
+    print('STAFF_PREVIEW_OK',flush=True)
     for n in ('Alpha','Beta'):
         assert (await request(n,'/student')).count('class="w01seminar"')==2
         await request(n,path,code=403)
