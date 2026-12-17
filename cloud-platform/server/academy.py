@@ -392,7 +392,7 @@ async def home(req:Request):
     try:u=who(req)
     except HTTPException:
         return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}#err{font-weight:bold;margin:8px 0}#direct:not([hidden]){display:block;padding:14px 0}#go:disabled{opacity:1;cursor:wait}form button{width:100%;margin-top:8px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
-        <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p>
+        <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p><p>登录后在学习中心展开「参考书目与阅读进度」，查看第一周六科书目和阅读范围。</p>
         <section><form id="login"><h2 id="mode">账号登录</h2><div id="credentials"><p>收到 JP27 开头账号的同学，请直接输入账号和初始密码登录，无需邀请码。首次登录后填写姓名并设置个人密码。</p>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
         <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="粘贴 TP- 开头的完整个人邀请码" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
@@ -575,6 +575,107 @@ async def logout(req:Request):
     with db() as c:c.execute('DELETE FROM sessions WHERE token_hash=?',(dig(req.cookies[COOKIE]),))
     r=JSONResponse({'ok':True});r.delete_cookie(COOKIE,path=PREFIX+'/');return r
 
+# Personal reading marks are independent of assessed work.
+W01_REFS = (
+    ('PH1','PH','打开：周濂的100堂西方哲学课','周濂','导论 001—003'),
+    ('PS1','PS','科学究竟是什么？','查尔默斯，鲁旭东译，商务印书馆，最新增补本','导言及第 1 章第 1 节「一种广泛持有的常识科学观」'),
+    ('BC1','BC','Biochemistry for Sport and Exercise Metabolism','MacLaren 与 Morton','第 3 章 3.1—3.2'),
+    ('BC2','BC','Lehninger Principles of Biochemistry','Nelson 与 Cox，第 6 版','第 1—2 章中与原子、化学键及细胞膜相关的内容'),
+    ('FA1','FA','Anatomy and Physiology 2e','OpenStax','第 1 章 1.1—1.2'),
+    ('FA2','FA','Kinesiology of the Musculoskeletal System','Neumann，第 3 版','第 1 章，第 3—5 页'),
+    ('SN1','SN','Sport Nutrition','Jeukendrup 与 Gleeson，第 2 版','第 1 章，第 2—3 页'),
+    ('EP1','EP','Exercise Physiology: Theory and Application to Fitness and Performance','Powers 等，2026 年版','第 0 章，第 2—6 页'),
+)
+REF_STATES=('未读','在读','已读')
+with db() as c:
+    c.execute("""CREATE TABLE IF NOT EXISTS academy_reading_marks(
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        week TEXT NOT NULL, item TEXT NOT NULL, stage TEXT NOT NULL,
+        updated TEXT NOT NULL, PRIMARY KEY(account_id,week,item))""")
+
+def reading_marks(u):
+    with db() as c:
+        return dict(c.execute('SELECT item,stage FROM academy_reading_marks WHERE account_id=? AND week=?',(u['id'],WEEK)))
+
+@app.post(PREFIX+'/api/reading-mark')
+async def mark_reading(req:Request):
+    u=who(req,['student','leader'])
+    csrf(req,u)
+    data=await body_json(req,1024)
+    item,stage=data.get('item'),data.get('stage')
+    if item not in [x[0] for x in W01_REFS] or stage not in REF_STATES:
+        raise HTTPException(400,'请重新选择书目或阅读状态')
+    with db() as c:
+        c.execute("""INSERT INTO academy_reading_marks(account_id,week,item,stage,updated) VALUES(?,?,?,?,?)
+            ON CONFLICT(account_id,week,item) DO UPDATE SET stage=excluded.stage,updated=excluded.updated""",
+            (u['id'],WEEK,item,stage,now()))
+    return {'item':item,'stage':stage}
+
+REF_STYLE="""<style>
+details.w01refs{border:1px solid var(--rl,#adccc7);background:var(--rp,#f4faf8);color:var(--rt,#163e43);padding:0 16px;margin:16px 0;border-radius:10px;line-height:1.6;overflow-wrap:anywhere}
+.w01refs summary{cursor:pointer;padding:15px 0;font-size:18px;font-weight:700;display:list-item}
+.w01refs summary span{display:block;font-size:14px;font-weight:500;margin-top:4px}
+.w01refs .refrow{padding:14px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-top:1px solid var(--rl,#c6dad7)}
+.w01refs .refinfo{flex:1 1 290px;min-width:0;font-size:15px}
+.w01refs .refinfo strong{display:block;font-size:16px}
+.w01refs select{margin:0;width:auto;max-width:100%;min-height:44px;border:1px solid currentColor;border-radius:6px;padding:6px 12px;font:inherit;background:var(--rp,#fff);color:inherit}
+.w01refs [role=status]{font-size:14px;font-weight:600}
+.w01refs .refnote{font-size:14px;margin:0 0 12px}
+</style>"""
+def ref_panel(marks=None):
+    rows=[]
+    for item,code,title,author,scope in W01_REFS:
+        control=''
+        if marks is not None:
+            current=marks.get(item,REF_STATES[0])
+            opts=''.join('<option'+(' selected' if current==v else '')+'>'+v+'</option>' for v in REF_STATES)
+            control=f'<select aria-label="{esc(title)}的阅读进度" data-refitem="{item}" data-last="{esc(current)}">{opts}</select>'
+        rows.append(f'<div class="refrow"><div class="refinfo"><strong>{NAMES[code]}　《{esc(title)}》</strong>{esc(author)}<br>本周阅读　{esc(scope)}</div><div>{control}<div role="status"></div></div></div>')
+    progress='六科共 8 项，点击展开'
+    note='学员与组长可以在各自首页记录进度。'
+    if marks is not None:
+        progress=f'已读 {sum(marks.get(x[0])=="已读" for x in W01_REFS)} / 8　·　在读 {sum(marks.get(x[0])=="在读" for x in W01_REFS)}　·　点击展开'
+        note='按本周指定范围标记，进度自动保存到个人账号，不计入作业成绩。'
+    return '<details class="w01refs"><summary>参考书目与阅读进度<span>第一周　'+progress+'</span></summary><div class="refnote">六科教材的参考书及对应章节。'+note+'</div>'+''.join(rows)+'</details>'
+
+REF_JS="""<script>
+(()=>{
+const panels=[...document.querySelectorAll('details.w01refs')];
+function summary(panel){
+ const items=Array.from(panel.querySelectorAll('[data-refitem]'));
+ const count=v=>items.filter(s=>s.dataset.last===v).length;
+ panel.querySelector('summary span').textContent='第一周　已读 '+count('已读')+' / '+items.length+'　·　在读 '+count('在读')+(panel.open?'　·　收起':'　·　点击展开');
+}
+for(const panel of panels){
+ panel.addEventListener('toggle',()=>summary(panel));
+ panel.addEventListener('input',e=>e.stopPropagation());
+ panel.addEventListener('change',async e=>{
+  const sel=e.target;
+  if(!sel.matches('select[data-refitem]'))return;
+  e.stopPropagation();
+  const item=sel.dataset.refitem,stage=sel.value;
+  const copies=panels.flatMap(p=>Array.from(p.querySelectorAll('[data-refitem]'))).filter(s=>s.dataset.refitem===item);
+  const msg=t=>copies.forEach(s=>s.nextElementSibling.textContent=t);
+  copies.forEach(s=>s.disabled=true);msg('保存中…');
+  try{
+   const r=await fetch(window.ONLINE.prefix+'/api/reading-mark',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':window.ONLINE.csrf},body:JSON.stringify({item,stage})});
+   if(!r.ok)throw Error(r.status===401?'请重新登录':'保存失败，请重试');
+   const data=await r.json();
+   if(data.item!==item||data.stage!==stage)throw Error();
+   copies.forEach(s=>{s.value=stage;s.dataset.last=stage});panels.forEach(summary);msg('已保存');
+  }catch(err){copies.forEach(s=>s.value=s.dataset.last);msg(err.message==='请重新登录'?err.message:'未确认保存，请重试')}
+  finally{copies.forEach(s=>s.disabled=false)}
+ });
+}
+})();
+</script>"""
+def add_ref_panel(source,panel):
+    for tab in ('center','home'):
+        pattern=r'(<section[^>]*id="v-'+tab+r'"[^>]*>\s*<div class="hero">.*?</h1>.*?</div>)'
+        source=re.sub(pattern,lambda m:m[1]+panel,source,count=1,flags=re.S)
+    return source.replace('</head>',REF_STYLE+'</head>',1).replace('</body>',REF_JS+'</body>',1)
+
+
 @app.get(PREFIX+'/student')
 async def student_page(req:Request):
     u=who(req,['student','leader'])
@@ -585,7 +686,7 @@ async def student_page(req:Request):
     s=d['state']
     if s:s['replies']=p['state']['replies']
     cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'peerReceipts':peer_receipts,'receipts':p['receipts'],'replies':p['state']['replies']}
-    source=seminar_card(u,student_notice(bundle['student.html']));source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
+    source=add_ref_panel(seminar_card(u,student_notice(bundle['student.html'])),ref_panel(reading_marks(u)));source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
@@ -669,7 +770,7 @@ async def admin(req:Request):
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
-    return page('第一周 · 教培管理后台',seminar_staff_link()+content,u,js)
+    return page('第一周 · 教培管理后台',REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
 async def record(req:Request,uid:str):
@@ -1044,3 +1145,8 @@ def seminar_verify_release():
 
 if __name__.endswith('.academy') and SEM_HTML:
     seminar_verify_release()
+
+if __name__.endswith('.academy'):
+    _ref_check=add_ref_panel(bundle['student.html'],ref_panel({}))
+    print('W01_READING_CHECK panels=%d controls=%d' % (_ref_check.count('<details class=\"w01refs\">'),_ref_check.count(' data-refitem=')),flush=True)
+    del _ref_check
