@@ -761,6 +761,34 @@ async def students(req:Request):
         rows=c.execute("SELECT * FROM accounts WHERE active=1 AND role IN ('student','leader') ORDER BY grp,name").fetchall();p=[staff_packet(c,r,viewer=u) for r in rows if can_staff(u,r)]
     return {'students':p}
 
+def inbox_preview(u):
+    if u['role']!='admin':return ''
+    from urllib.parse import quote
+    with db() as c:rows=inbox_rows(c)
+    parts=[f'''<section id="latest-messages" style="border-top:4px solid #177569;overflow-wrap:anywhere">
+    <div class="row"><h2 style="margin:0">学员留言 · 本周 {len(rows)} 条</h2>
+    <a href="{PREFIX}/inbox">查看全部与搜索 →</a><a href="{PREFIX}/admin">刷新留言</a></div>
+    <small>仅管理员可见 · 北京时间 · 投屏前请隐藏留言</small>''']
+    if not rows:
+        return ''.join(parts)+'<p>本周暂无学员留言。</p></section>'
+    parts.append('<details open><summary style="cursor:pointer">显示或隐藏最新留言</summary>')
+    for title,kinds in [('个人留言',('个人留言',)),('小组公开发言',('本组公开研讨成果','本组公开回应')),('组内讨论',('组内讨论',))]:
+        items=[r for r in rows if r[5] in kinds]
+        if not items:continue
+        parts.append(f'<h3>{title} · {len(items)} 条</h3>')
+        for _,date,uid,name,grp,kind,subject,body in items[:2]:
+            body=str(body).strip()
+            parts.append(f'<article style="border-top:1px solid #88999855;padding:12px 0"><b>{esc(grp)} · {esc(name)}</b>　<small>{esc(kind)} · {esc(date)}</small>')
+            if subject:parts.append(f'<div><strong>{esc(subject)}</strong></div>')
+            if len(body)>120 or body.count(chr(10))>3:
+                preview=' '.join(body.split())[:120]
+                parts.append(f'<details><summary style="cursor:pointer">{esc(preview)}…　<strong>展开全文</strong></summary><div style="white-space:pre-wrap">{esc(body)}</div></details>')
+            else:parts.append(f'<div style="white-space:pre-wrap">{esc(body)}</div>')
+            if kind=='个人留言':
+                parts.append(f'<a href="{PREFIX}/record/{quote(str(uid),safe="")}#reply">私下回复该学员</a>')
+            parts.append('</article>')
+    return ''.join(parts)+'</details></section>'
+
 def inbox_link(u):
     if u['role']!='admin':return ''
     return f'<section><a style="font-size:20px;font-weight:bold" href="{PREFIX}/inbox">学员留言 →</a>　个人留言、组长发言与组内讨论</section>'
@@ -832,7 +860,7 @@ async def admin(req:Request):
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
-    return page('第一周 · 教培管理后台',inbox_link(u)+REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
+    return page('第一周 · 教培管理后台',inbox_preview(u)+REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
 async def record(req:Request,uid:str):
