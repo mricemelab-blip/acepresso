@@ -761,6 +761,68 @@ async def students(req:Request):
         rows=c.execute("SELECT * FROM accounts WHERE active=1 AND role IN ('student','leader') ORDER BY grp,name").fetchall();p=[staff_packet(c,r,viewer=u) for r in rows if can_staff(u,r)]
     return {'students':p}
 
+def inbox_link(u):
+    if u['role']!='admin':return ''
+    return f'<section><a style="font-size:20px;font-weight:bold" href="{PREFIX}/inbox">学员留言 →</a>　个人留言、组长发言与组内讨论</section>'
+
+def inbox_rows(c):
+    rows=[]
+    def add(a,kind,subject,body,stamp):
+        if not str(body or '').strip():return
+        try:
+            dt=datetime.fromisoformat(str(stamp).replace('Z','+00:00'))
+            if not dt.tzinfo:dt=dt.replace(tzinfo=ZoneInfo('Asia/Shanghai'))
+            local=dt.astimezone(ZoneInfo('Asia/Shanghai'))
+            key=local.timestamp()
+            date=local.strftime('%Y-%m-%d %H:%M')
+        except (ValueError,OverflowError,OSError):
+            key=0
+            date=str(stamp or '时间未记录')
+        rows.append((key,date,a['id'],a['name'],a['grp'],kind,subject,body))
+    for a in c.execute("""SELECT a.id,a.name,a.grp,d.body FROM accounts a
+        JOIN drafts d ON a.id=d.account_id WHERE a.role IN ('student','leader') AND d.week=?""",(WEEK,)):
+        for m in json.loads(a['body']).get('messages') or []:
+            if isinstance(m,dict):add(a,'个人留言',m.get('subject'),m.get('text'),m.get('time'))
+    labels={'minutes':'本组公开研讨成果','response':'本组公开回应','group':'组内讨论'}
+    for a in c.execute("""SELECT a.id,a.name,d.grp,d.kind,d.body,d.created FROM accounts a
+        JOIN discussions d ON a.id=d.account_id WHERE a.role IN ('student','leader')
+        AND d.week=? AND d.kind IN ('group','minutes','response')""",(WEEK,)):
+        add(a,labels[a['kind']],'',a['body'],a['created'])
+    return sorted(rows,key=lambda r:r[0],reverse=True)
+
+@app.get(PREFIX+'/inbox')
+async def academy_inbox(req:Request):
+    u=who(req,['admin'])
+    with db() as c:rows=inbox_rows(c)
+    out=f'''<div class="row"><a href="{PREFIX}/admin">返回管理后台</a><a href="{PREFIX}/inbox">刷新留言</a></div>
+    <section><h2>本周学员留言 · {len(rows)} 条</h2>
+    <p>按留言时间倒序显示（北京时间）。个人留言和组内讨论请勿投屏。跨组评价请到<a href="{PREFIX}/discussion#private">学术研讨区</a>单独查看。</p>
+    <label>搜索姓名、组别或内容<input type="search" id="findMsg" placeholder="输入关键词"></label>
+    <label>留言类型<select id="kindMsg"><option value="">全部类型</option><option>个人留言</option><option>本组公开研讨成果</option><option>本组公开回应</option><option>组内讨论</option></select></label>
+    <p aria-live="polite" id="countMsg"></p></section>'''
+    from urllib.parse import quote
+    cards=[]
+    for _,date,uid,name,grp,kind,subject,body in rows:
+        action=(f'<a href="{PREFIX}/record/{quote(str(uid),safe="")}#reply">私下回复该学员</a>' if kind=='个人留言'
+                else f'<a href="{PREFIX}/discussion#items">查看研讨区</a>')
+        cards.append(f'''<section data-inbox="{esc(kind)}" style="overflow-wrap:anywhere">
+        <b>{esc(grp)} · {esc(name)}</b>　{esc(kind)}　<small>{esc(date)}</small>
+        <div>{esc(subject)}</div><p style="white-space:pre-wrap">{esc(body)}</p>{action}</section>''')
+    js="""const search=document.getElementById('findMsg'),kind=document.getElementById('kindMsg');
+    function filterInbox(){
+      let count=0;
+      const q=search.value.trim().toLowerCase();
+      document.querySelectorAll('[data-inbox]').forEach(card=>{
+        card.hidden=!!((kind.value && card.dataset.inbox!==kind.value)||!card.textContent.toLowerCase().includes(q));
+        if(!card.hidden) count++;
+      });
+      document.getElementById('countMsg').textContent=count?'当前显示 '+count+' 条':'暂无符合条件的留言';
+    }
+    search.oninput=filterInbox;kind.onchange=filterInbox;filterInbox();"""
+    response=page('学员留言',out+''.join(cards),u,js)
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
 @app.get(PREFIX+'/admin')
 async def admin(req:Request):
     try:u=who(req,['admin','mentor'])
@@ -770,7 +832,7 @@ async def admin(req:Request):
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
-    return page('第一周 · 教培管理后台',REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
+    return page('第一周 · 教培管理后台',inbox_link(u)+REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
 async def record(req:Request,uid:str):
@@ -841,7 +903,7 @@ async def reply(req:Request):
 @app.get(PREFIX+'/staff')
 async def staff(req:Request):
     u=who(req,['admin','mentor']);cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf']}
-    source=bundle['staff.html'].replace('<body>','<body>'+seminar_staff_link(),1);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
+    source=bundle['staff.html'].replace('<body>','<body>'+inbox_link(u)+seminar_staff_link(),1);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
     # Separate local cache per authenticated account; remove cached student records on each reload.
     source=source.replace("const KEY='3hfit-w01-v2-staff'","const KEY='3hfit-w01-online-staff-'+ONLINE.user.id")
     source=source.replace("let current='';","let current='';st.students=[];st.replies=[];",1)
