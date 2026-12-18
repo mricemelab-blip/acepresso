@@ -772,7 +772,7 @@ async def w01_trial(req:Request):
         if exc.status_code==401:return RedirectResponse(PREFIX+'/',303)
         raise
     import gzip, base64
-    data=os.getenv('ACADEMY_W01_REVIEW_R02','')
+    data=os.getenv('ACADEMY_W01_REVIEW_R02','')+os.getenv('ACADEMY_W01_REVIEW_R02_END','')
     if not data:
         raise HTTPException(503,'试读内容暂不可用')
     source=gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8')
