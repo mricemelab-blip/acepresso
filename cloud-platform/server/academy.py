@@ -764,8 +764,8 @@ async def students(req:Request):
 def dec19_reading_link():
     if not (os.getenv('ACADEMY_LIVE_20261219') and os.getenv('ACADEMY_LIVE_20261219_END')):return ''
     return f"""<div class="tptrial" style="border-left:4px solid #168675;padding:16px 20px;margin:16px 0;line-height:1.65">
-    <a href="{PREFIX}/live-20261219" style="display:block;font-weight:700;font-size:1.15em">2026年12月19日直播试读｜科学哲学第一章（修改稿）</a>
-    <div>本次只需阅读，无需提交练习。直播时可直接打开论文研读。</div>
+    <a href="{PREFIX}/live-20261219" style="display:block;font-weight:700;font-size:1.15em">2026年12月19日直播试读｜科学哲学第一章（补图版）</a>
+    <div>已补入论文图4、图5和图6A，点击图片可放大。本次只需阅读，无需提交练习。</div>
     <a href="{PREFIX}/live-20261219">阅读本章 →</a>　<a href="{PREFIX}/live-20261219#s9">论文研读 · 臀推与后蹲 →</a></div>"""
 
 @app.get(PREFIX+'/live-20261219')
@@ -777,7 +777,48 @@ async def dec19_reading(req:Request):
     import gzip, base64
     data=os.getenv('ACADEMY_LIVE_20261219','')+os.getenv('ACADEMY_LIVE_20261219_END','')
     if not data:raise HTTPException(503,'直播试读暂不可用')
-    return HTMLResponse(gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8'),headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'})
+    return HTMLResponse(illustrated_dec19(gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8')),headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'})
+
+@app.get(PREFIX+'/live-20261219/fig/{num}.webp')
+async def dec19_figure(req:Request,num:int):
+    from fastapi.responses import FileResponse
+    who(req,['student','leader','mentor','admin'])
+    if num not in (4,5,6):raise HTTPException(404)
+    return FileResponse(ROOT/f'plotkin{num}.webp',media_type='image/webp',headers={'Cache-Control':'private, max-age=600','X-Robots-Tag':'noindex'})
+
+def illustrated_dec19(source):
+    # Each viewport displays part of an unmodified CC BY figure from Plotkin et al.
+    def fig(num,box,label,caption):
+        w,h={4:(1772,1047),5:(1772,810),6:(1378,930)}[num]
+        url=f'{PREFIX}/live-20261219/fig/{num}.webp'
+        return f'''<figure style="margin:1.3em 0;break-inside:avoid;display:block">
+        <strong>{label}</strong>
+        <a href="{url}" target="_blank" rel="noopener" style="display:block">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" style="display:block;width:100%;height:auto;max-height:72vh;background:white;overflow:hidden;margin:.65em auto" role="img" aria-label="{label}">
+        <image href="{url}" width="{w}" height="{h}"/></svg>查看高清原图 ↗</a>
+        <figcaption style="line-height:1.75">{caption}<br><small><a href="https://doi.org/10.3389/fphys.2023.1279170">Plotkin 等（2023）</a> · 图{num}原图或局部放大 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></figcaption></figure>'''
+    panels=[
+    ('先看图4的结构',fig(4,'0 0 504 506','图4A　电极位置','沿虚线找右侧臀大肌上、中、下部和臀中肌。虚线只用来标注采集位置。')+
+    fig(4,'357 560 693 487','图4C　一位受试者的记录','左边是臀大肌上部，右边是中部。黑线为后蹲8次，蓝线为臀推9次。横轴是时间，纵轴是相对于参考收缩的肌电幅度。一瞬间的尖峰能代表整组吗？')),
+    ('图4B左侧',fig(4,'510 0 638 510','图4B 左　整组平均幅度','先看第二对柱子 Middle glute。31人各做两个动作。一个红点是一个人做一组后蹲的平均幅度，一个紫点是一个人做一组臀推的平均幅度。灰柱和紫柱分别把各自动作的个人均值再求平均。竖线表示均值上下各一个标准差。上方括号标出比较哪两个动作。')+
+    fig(4,'1155 65 617 448','图4B 右　个人峰值','红点为后蹲，紫点为臀推。每人每个动作取整组的最高幅度，柱顶表示这些峰值的平均。纵轴每一大格扩大十倍，不能跨左右图直接比较柱高。')+
+    fig(4,'0 0 1772 1047','图4　首次肌电测试全图','图C只展示一人。图B未标明他对应哪两个点。柱子更高，能说明每个人都更高吗？')),
+    ('磁共振影像提供',fig(5,'1046 0 726 810','图5E　训练前后影像','同一位参加者，左列为训练前，右列为训练后。看中间一排，沿白色轮廓找到臀大肌中部。')+
+    fig(5,'535 0 481 407','图5B　臀大肌中部','纵轴表示横截面积的变化，单位为平方厘米。一个点代表一个人。蓝点为臀推组，红点为后蹲组。九周内每人只练所分配的一种动作。')),
+    ('图6A报告',fig(6,'0 0 683 453','图6A　股四头肌','左侧是臀推组，右侧是后蹲组。每个点表示一个人的面积变化。请比较两条粗横线的位置，再看个人数值分布。'))]
+    source=source.replace('（修改稿）','（补图版）').replace('直播试读修改稿','直播试读补图版')
+    for anchor,block in panels:
+        pos=source.find(anchor)
+        if pos>=0:
+            before=list(re.finditer(r'<(?:p|h[1-6]|li|div)\b[^>]*>',source[:pos],re.I))
+            if before:
+                pos=before[-1].start()
+                source=source[:pos]+block+source[pos:]
+                continue
+        pos=source.rfind('</body>')
+        if pos<0:pos=len(source)
+        source=source[:pos]+block+source[pos:]
+    return source
 
 def w01_trial_link(u):
     if u['role']!='admin':return ''
