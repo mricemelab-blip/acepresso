@@ -771,83 +771,11 @@ async def w01_trial(req:Request):
     except HTTPException as exc:
         if exc.status_code==401:return RedirectResponse(PREFIX+'/',303)
         raise
-    source=r"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>第一周｜六科原著精读</title>
-<style>
-*{box-sizing:border-box}html{scroll-behavior:smooth;--bg:#f5f4ed;--ink:#152f37;--accent:#00685d;--paper:#fffefa;--panel:#e6f1eb;--rule:#c9d6cf;color-scheme:light}html.dark{--bg:#131b23;--ink:#e1e8e9;--accent:#86d6be;--paper:#1b2731;--panel:#243943;--rule:#3d535e;color-scheme:dark}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.85 system-ui,"PingFang SC",sans-serif}main,header{max-width:880px;margin:auto;padding:24px}header{padding-top:34px}header div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}button,a{font:inherit;color:var(--accent);cursor:pointer}button{background:var(--paper);border:1px solid var(--rule);border-radius:20px;padding:4px 14px;font-size:14px}small,.tag{color:var(--accent);font-size:14px;font-weight:650;letter-spacing:.06em}h1,h2{font-family:Georgia,"Songti SC",serif;line-height:1.4}h1{font-size:clamp(32px,5vw,50px);margin:24px 0 12px}h2{font-size:clamp(23px,4vw,30px);margin:10px 0 20px}h3{font-size:19px;margin:26px 0 6px}p{margin:8px 0 15px}nav{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px}section{padding:clamp(18px,4vw,38px);border:1px solid var(--rule);background:var(--paper);margin:0 0 24px;border-radius:14px;scroll-margin:14px}aside,blockquote,details{padding:14px 18px;background:var(--panel);border-radius:8px;margin:16px 0}aside{font-size:15px}blockquote{border-left:4px solid var(--accent)}summary{cursor:pointer;font-weight:600;color:var(--accent)}details p{margin-bottom:3px}section>a:last-child{font-size:14px}svg{width:100%;height:auto;color:var(--ink)}article{border-top:1px solid var(--rule);padding-top:14px;font-size:15px}a{overflow-wrap:anywhere;text-underline-offset:4px}textarea{font:inherit;width:100%;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px}footer{font-size:14px;padding-bottom:36px}@media(max-width:550px){main,header{padding:14px}body{font-size:16px}}@media print{button,nav,textarea,section>a:last-child{display:none}section{break-before:page}details{break-inside:avoid}html.dark{--ink:black;--bg:white;--paper:white;--accent:#005958;--panel:white}}
-</style>
-<header id="top"><div><small>3HFIT　 /　讲师教培中心　 ·　试读</small><button id="mode" type="button">深夜阅读</button></div>
-<h1>第一周｜六科原著精读</h1>
-<p>一位会员问你，“我做臀推时臀部感觉更强，练九周以后，臀肌会比练深蹲长得更多吗？”请先想一想，哪一种证据会让你改变现在的答案。</p>
-<p>本周先精读科学哲学。其余五科各找一段原文或一幅图，答出一个问题即可。六科预计共 90 分钟，可分两次读。周四带着一个没想通的地方来，不必准备整章讲解。</p>
-<nav><a href="#ph">01 哲学</a><a href="#ps">02 科学哲学</a><a href="#bc">03 生物化学</a><a href="#fa">04 功能解剖学</a><a href="#sn">05 运动营养学</a><a href="#ep">06 运动生理学</a><a href="#group">小组讨论</a></nav></header>
-<main>
-<section id="ph"><div class="tag">01　哲学　 /　12 分钟</div>
-<h2>泰勒斯赚到了钱，就能说明哲学有用吗？</h2>
-<aside>周濂《打开》导论 002《哲学有什么用？》 · PDF 第 21–22 页。读「哲学的无用」开头，读到作者解释古希腊哲学与科学的关系。先找两处叙述中评价泰勒斯的标准。</aside>
-<blockquote>“一谈起用处，人们的第一反应就是那种可以立竿见影的，最好还能够兑换成金钱的用处。”</blockquote>
-<h3>原著导读</h3><p>第一个故事里，泰勒斯仰头看星星，失足掉进了井里。第二个故事里，据说他预见橄榄丰收，提前租下榨油机，赚了一笔钱。读到这里先停一下。假如你觉得他漂亮地回击了嘲笑他的人，你接受了对方的哪一个标准？</p>
-<p>周濂接着替读者提出异议。预见丰收和判断供求，也许靠的是天文、农业和经济方面的知识。作者于是提醒我们，古希腊对自然的探究原本就在哲学的范围之内。把今天的学科分工套回去，会影响我们对这个故事的判断。</p>
-<h3>教师追问</h3><p>即便承认哲学帮助了泰勒斯赚钱，也只说明它在这个例子里有助于获利。若要进一步断定凡是不能获利的学习都没有价值，还得替“收入是唯一标准”这个主张给出理由。</p>
-<details><summary>自检　教练学会纠正一个错误解释，收入没变。能据此说学习无用吗？</summary><p>收入没有变化，只回答了收入问题。若教练希望向会员提供准确解释，还应查他原先错在哪里、现在能否解释清楚。请再提出一个你愿意采用的评价标准。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="ps"><div class="tag">02　科学哲学　 /　30 分钟　 ·　本周精读</div>
-<h2>臀推的肌电更高，九周后臀肌就长得更多吗？</h2>
-<aside>查尔默斯《科学究竟是什么？》鲁旭东译 · 扫描版 PDF 第 48 页，第 1 章第 1 节「一种广泛持有的常识科学观」。只读第一段。圈出作者介绍的那种科学观，再判断他是在提出待讨论的观点，还是已经完成了论证。</aside>
-<p>作者把一种很有吸引力的看法放到读者面前。科学从事实出发，事实似乎可以直接给出可靠的知识。本节先检验其中一步。两个人同意同一条记录，为什么仍可能对训练效果得出不同判断？</p>
-<article><b>课堂选读论文 · 教师补充</b><br>Plotkin 等，2023，Frontiers in Physiology，14，1279170。<br><a href="https://www.frontiersin.org/journals/physiology/articles/10.3389/fphys.2023.1279170/full" target="_blank" rel="noopener noreferrer">打开论文全文与原图 ↗</a>　DOI 10.3389/fphys.2023.1279170<br>先找 Figure 1、4B 和 5B，暂时遮住摘要结论。HT 表示杠铃臀推，SQ 表示杠铃后蹲。</article>
-<h3>第一遍　图 1 里谁做了哪个动作？</h3>
-<p>参加者是缺乏训练经验的大学年龄青年。首次测试时，每个人都做了臀推和后蹲。随后按随机分组进行九周监督训练，两组安排相同的训练组数。完成研究的 34 人中，18 人在臀推组，16 人在后蹲组。</p>
-<p>在纸上写下两行。第一行是同一个人做两个动作，第二行是两组人各练一种动作。等会儿每读一幅图，先判断它属于哪一行。</p>
-<h3>第二遍　图 4B 的纵轴是什么？</h3>
-<p>看左半边的平均值。表面肌电（sEMG）通过皮肤表面的电极记录电活动。图中每个点代表一位参与者的测量值。找臀大肌中部这一项，比较两种动作的平均幅度。这里没有人用尺子去量肌肉大小。</p>
-<details><summary>先预测，再展开　哪一项更高？这时能否结束阅读？</summary><p>臀推时四个测点的平均肌电幅度都更高。注意图 4B 右边的峰值，结果并非每个部位都一样。即使平均值的差异很明确，我们仍需要检验一个假设，即首次测得较高的幅度能否预测数周后较多的肌肉增长。会员说的“感觉更强”又是另一种信息，这项测量没有直接检验主观感受。</p></details>
-<h3>第三遍　图 5B 换了什么指标？</h3>
-<p>找同一个部位，即臀大肌中部。研究者用磁共振成像（MRI）比较训练前后选定位置的肌肉横截面积。现在的单位是平方厘米。图中的点反映个人变化，不能把两组里变化最大的两个人挑出来代表全组。</p>
-<svg viewBox="0 0 540 170" role="img" aria-label="臀大肌中部横截面积变化，后蹲减臀推估计差负0.5平方厘米，百分之95置信区间负4.0至正2.6"><g font-size="15" fill="currentColor"><text x="15" y="21">组间差估计 · 后蹲减臀推（cm²）</text><text x="15" y="50">偏向臀推</text><text x="525" y="50" text-anchor="end">偏向后蹲</text><path d="M30 113H510 M270 38V122" stroke="currentColor" opacity=".5"/><path d="M78 89H394.8 M78 81V97 M394.8 81V97" stroke="currentColor" stroke-width="3"/><circle cx="246" cy="89" r="7" fill="var(--accent)"/><text x="238" y="70" text-anchor="end">−0.5</text><text x="78" y="139" text-anchor="middle">−4.0</text><text x="270" y="139" text-anchor="middle">0</text><text x="395" y="139" text-anchor="middle">+2.6</text></g></svg>
-<article>教师据论文 Results 中的组间估计重绘，非论文原图。点为两组经基线调整的变化差，横线为 95% 置信区间。两侧臀大肌中部面积合计。</article>
-<details><summary>选读　负号能证明臀推胜出吗？</summary><p>作者用后蹲减臀推，所以 −0.5 cm² 的点估计略偏向臀推。区间从 −4.0 到 +2.6 cm²，跨过零。数据还容许两个方向的差异。这里没有充分依据宣布哪组更好，也不能据此断定两种练法严格等效。这个区间描述组间差的估计精度，不能拿它预测某位会员的增长范围。</p></details>
-<h3>回到查尔默斯</h3><p>“臀推时平均肌电更高”和“臀推能带来更多增长”之间，藏着一个关于预测能力的假设。作者用另一次测量来检验它。我们可以接受第一次测量的结果，同时对后一个结论保留意见。</p>
-<details><summary>合上论文　如果只能给会员说两句话，你怎么说？</summary><p>这项研究里，臀推时记录到的臀部平均肌电更高。九周后，两组的臀肌增长总体相近，单靠一次肌电记录，还不能替你选出更增肌的动作。</p><p>换题试试：若关心的是后蹲最大力量，应该翻到哪幅图？看图 7 的后蹲三次最大负重（3RM），并说清它与一次最大负重的区别。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="bc"><div class="tag">03　生物化学　 /　12 分钟</div>
-<h2>图里的六个小点，怎样告诉你这是碳？</h2>
-<aside>MacLaren 与 Morton《Biochemistry for Sport and Exercise Metabolism》第 3 章，印刷页 33–34，PDF 第 51–52 页。读图 3.1 及图前解释电子层的一段。</aside>
-<h3>先遮住图注，分两次数</h3><p>第一次数原子核里的质子（proton），第二次数核外的电子（electron）。再读图注核对。图中还有六个中子（neutron）。这三个数碰巧相同，判断元素身份却只用到其中一个。</p>
-<p>质子数决定元素。六个质子就确定了碳。每个质子带一个单位正电荷，每个电子带一个单位负电荷，中子不带电。这张图里正负电荷刚好相抵。再回到上一页，找作者为什么提醒读者谨慎理解圆圈。它帮助我们数电子层，不能当成电子沿固定圆形轨道运动的照片。</p>
-<details><summary>教师练习　分别拿走一个电子和一个中子，哪一次会改变净电荷？</summary><p>从原图分别出发。拿走一个电子，剩六个质子、五个电子，净电荷为 +1。只拿走一个中子，电荷仍为零，质量数变了。两次都还是碳。能分清“什么元素”和“带多少电”就可以停下来。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="fa"><div class="tag">04　功能解剖学　 /　14 分钟</div>
-<h2>小腿没向后摆，也能发生屈膝吗？</h2>
-<aside>Neumann《Kinesiology of the Musculoskeletal System》第 3 版，第 1 章印刷页 5–7，分卷 PDF 第 25–27 页。先看图 1.4 的矢状面，再比较图 1.6 A、B。只追踪膝关节。</aside>
-<h3>两幅图先找相对固定的一段</h3><p>靠近躯干的股骨为近端骨段，胫骨为远端骨段。图 1.6 A 里，注意胫骨相对股骨的运动。换到 B，用手遮住上半身，观察股骨相对胫骨的运动。两幅图都在描述屈膝。若把“小腿向后摆”背成屈膝的定义，第二幅图就很难解释。</p>
-<p>把图 1.4 想象成一张透明纸，放到人体侧面。屈伸主要在矢状面内描述，简化模型中的转轴大致左右贯穿膝部。平面帮助你描述运动方向，轴帮助你说明绕哪里转。</p>
-<details><summary>教师练习　深蹲下行时脚掌没有移位，可以断定胫骨静止吗？</summary><p>不能。脚掌留在地上时，胫骨仍可以相对地面前倾。判断膝是否屈曲，要比较股骨与胫骨的相对位置。真实深蹲中两段都可以动。图里的固定条件是为了看清关系。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="sn"><div class="tag">05　运动营养学　 /　10 分钟</div>
-<h2>水不提供热量，为什么也算营养素？</h2>
-<aside>Jeukendrup 与 Gleeson《Sport Nutrition》第 2 版，第 1 章印刷页 2，PDF 第 16 页。先读开头对 nutrient 的定义，再看 Function of Nutrients 下的分类。</aside>
-<h3>把定义留在眼前，再读分类</h3><p>作者从某种物质在体内承担的功能来解释营养素。读到供能这一项时，先别合书。继续找构成组织、调节生理过程的例子。再回来看水，问问自己，如果把“有热量”写进营养素的必要条件，会把哪些物质排除在外？</p><p>教师举例：牛奶作为食物，可以同时提供水、蛋白质和钙。同一种食物含有多种营养素，同一种营养素也可能承担多项功能。因此，读食品标签时要先确定自己在比较哪一项。</p>
-<details><summary>换一个例子　两种饮料热量相同，能否推断钠含量相同？</summary><p>不能。能量栏没有给出钠含量。先查钠这一行，再核对两边是按每份还是按每 100 毫升标示。即便换算到相同体积，两项信息仍要分别比较。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="ep"><div class="tag">06　运动生理学　 /　12 分钟</div>
-<h2>运动时心率升高，练了六周心率又降低，矛盾吗？</h2>
-<aside>Powers 等《Exercise Physiology: Theory and Application to Fitness and Performance》2026 版，第 0 章 PDF 第 26 页开头。找到 single bout 和 repeated bouts，标出两种不同的时间范围。</aside>
-<h3>教师算例　先选比较对象</h3><p>同一位学员，第一次骑车前静坐心率为 70 次/分，100 W 骑到第 6 分钟为 140 次/分。六周后在相同设备上，以相同功率骑到第 6 分钟，心率为 130 次/分。以上均为练习数据。</p>
-<p>第一次从静坐到骑行，心率增加 70 次/分。这个差值描述一次运动中的反应。把两次骑行放在一起，同功率下的心率下降 10 次/分。这个变化值得进一步考察，解释时还要核对环境温度、测试前状态和测量方法等条件。</p>
-<details><summary>自检　能算出第二次从静坐到运动的心率升幅吗？</summary><p>还缺第二次测试前的静坐心率。把第一次的 70 直接拿来用，就暗中假定两天的静坐心率相同。回头看臀推论文，想想为什么作者先做训练前测量。</p></details><a href="#top">回到目录 ↑</a></section>
-<section id="group"><div class="tag">周四　 /　小组讨论</div><h2>如果论文只发表了图 4，你会删掉建议里的哪几个字？</h2>
-<blockquote>“这项研究中，臀推的平均肌电幅度更高，所以你练臀推一定会比练深蹲增肌更多。”</blockquote>
-<p>先独立改写一句话。再请同伴读图 5B，比较两人的改法。有人只删了“一定”，有人把“所以”后面整句划掉。请各自说明保留下来的判断靠哪一个测量结果支持。</p>
-<label for="notes">我的第一遍判断与读图后的修改</label>
-<textarea id="notes" rows="4" placeholder="我原先认为……读到图……以后，我改成……还想问……"></textarea>
-<small>只作临时草稿，离开或刷新后不保留，不会提交给老师。</small>
-<details><summary>讨论后再看　教师参考</summary><p>若只有图 4，删掉“所以”及之后的推断最稳妥。仅删掉“一定”，仍然把一次肌电比较当成增肌优势的依据。补上图 5 后可以报告两组在这九周的实际观察结果，并说明估计仍有不确定性。若有人提出肌电能够预测另一种训练条件下的增长，请他说出具体条件和检验办法。</p></details>
-<article>读到一半也可以参加讨论。带来原书页码或论文图号，说清你理解到了哪一步。阅读结束后，记下实际用时和最费解的一句，供下次调整。</article><a href="#top">回到目录 ↑</a></section>
-<footer>3HFIT　/　第一周　·　原著精读试读版 01<br>书页按本期指定版本标示。原著导读和教师解读均为中文转述，引号内的周濂原句为短引。课堂案例与论文实测数据分别标明。本页供比较阅读，原工作台的提交记录及要求不变。</footer></main>
-<script>
-const mode=document.getElementById('mode');
-function theme(d){document.documentElement.classList.toggle('dark',d);mode.textContent=d?'日间阅读':'深夜阅读';mode.setAttribute('aria-pressed',String(d))}
-theme(window.matchMedia('(prefers-color-scheme: dark)').matches);
-mode.onclick=()=>theme(!document.documentElement.classList.contains('dark'));
-</script></html>
-"""
-    source=source.replace('<div><small>3HFIT',f'<div><a href="{PREFIX}/admin">← 管理首页</a><small>3HFIT',1)
+    import gzip, base64
+    data=os.getenv('ACADEMY_W01_REVIEW_R02','')
+    if not data:
+        raise HTTPException(503,'试读内容暂不可用')
+    source=gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8')
     return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
 
 def inbox_preview(u):
