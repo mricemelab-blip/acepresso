@@ -762,7 +762,7 @@ async def students(req:Request):
     return {'students':p}
 
 def dec19_reading_link():
-    if not os.getenv('ACADEMY_LIVE_20261219'):return ''
+    if not (os.getenv('ACADEMY_LIVE_20261219') and os.getenv('ACADEMY_LIVE_20261219_END')):return ''
     return f"""<div class="tptrial" style="border-left:4px solid #168675;padding:16px 20px;margin:16px 0;line-height:1.65">
     <a href="{PREFIX}/live-20261219" style="display:block;font-weight:700;font-size:1.15em">2026年12月19日直播试读｜科学哲学第一章（修改稿）</a>
     <div>本次只需阅读，无需提交练习。直播时可直接打开论文研读。</div>
@@ -775,7 +775,7 @@ async def dec19_reading(req:Request):
         if exc.status_code==401:return RedirectResponse(PREFIX+'/',303)
         raise
     import gzip, base64
-    data=os.getenv('ACADEMY_LIVE_20261219','')
+    data=os.getenv('ACADEMY_LIVE_20261219','')+os.getenv('ACADEMY_LIVE_20261219_END','')
     if not data:raise HTTPException(503,'直播试读暂不可用')
     return HTMLResponse(gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8'),headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'})
 
