@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from zoneinfo import ZoneInfo
+from . import academy_r13 as r13
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('ACADEMY_DB',str(Path(os.environ.get('ACE_DB_PATH','/data/acepresso.sqlite3')).parent/'academy-w01.sqlite3')))
 PREFIX=os.environ.get('ACADEMY_PREFIX','/academy').rstrip('/')
@@ -295,7 +296,7 @@ async def read_only(req:Request):
     code=parse_qs((await req.body())[:256].decode(errors='ignore')).get('code',[''])[0].strip().upper()
     if time.time()>DEADLINE or not hmac.compare_digest(dig(code),READ_HASH):
         return page('阅读提示','<section>阅读码有误或已过期。<a href="/academy/read">重新输入</a> · <a href="/academy/">个人账号登录</a></section>')
-    return HTMLResponse(reading_page(bundle['book.html']))
+    return HTMLResponse(r13.reader(PREFIX,False),headers={'Cache-Control':'private, no-store'})
 
 def progress_panel():
     def stamp(t):
@@ -349,11 +350,11 @@ async def trial_notice(req:Request):
     @media print{header,.nnav{display:none}.tpnotice{font-size:12px;border:none;padding:0}dt,h3{break-after:avoid}dd{break-inside:avoid}main{margin:0}}
     """
     strip='<div class="nnav">'+nav+'</div>'
-    return page('第一周教培工作台试运行通知','<style>'+style+'</style>'+strip+NOTICE_GUIDE+strip)
+    return page('第一周教培工作台试运行通知','<style>'+style+'</style>'+strip+r13.notice(PREFIX,bool(u))+NOTICE_GUIDE+strip)
 
 def student_notice(source):
     source=source.replace('</head>','<style>'+NOTICE_CSS+'</style></head>',1)
-    source=source.replace('<div class="v5weeklist">','<div class="tptrial"><b>第一周工作台试运行</b><br>六科材料已上线。请先核对姓名和小组，再点「进入第一周」阅读哲学。12 月 20 日 23:59 前请确认六科作业都已收到回执。</div>'+NOTICE_PANEL+'<div class="v5weeklist">',1)
+    source=source.replace('<div class="v5weeklist">','<div class="tptrial"><b>第一周工作台试运行</b><br>请先核对姓名和小组。12 月 20 日 23:59 前请确认六科作业都已收到回执。</div>'+NOTICE_PANEL+'<div class="v5weeklist">',1)
     source=source.replace('<div class="quick" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">',NOTICE_PANEL+'<div class="quick" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">',1)
     return source.replace('专业课堂｜哲学导论（直播需全程参与）','06:30　专业课堂｜哲学导论（直播需全程参与）').replace('专业课堂｜生物化学（直播需全程参与）','06:30　专业课堂｜生物化学（直播需全程参与）').replace('本周课程日历</h2>','本周课程日历（北京时间）</h2>')
 
@@ -392,7 +393,7 @@ async def home(req:Request):
     try:u=who(req)
     except HTTPException:
         return page('教培学习中心',"""<style>body{background:#f2f5f6;color:#142e43}header{background:#132f46;color:white;letter-spacing:1px}main{max-width:520px;margin:3vh auto;box-sizing:border-box}input,button{box-sizing:border-box}#invite{font-family:monospace;letter-spacing:0}section{border-radius:14px;border:1px solid #dee4e8;box-shadow:0 8px 24px #17395009}button{border:0;border-radius:8px;background:#12354b}input{border-radius:7px;border-color:#bccad0;font-size:16px}#err{font-weight:bold;margin:8px 0}#direct:not([hidden]){display:block;padding:14px 0}#go:disabled{opacity:1;cursor:wait}form button{width:100%;margin-top:8px;padding:12px}#switch{background:none;color:#06695e;padding-left:0;font-weight:bold}h1{margin-bottom:4px}small{color:#526574}</style>
-        <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 W01　六门共同必修课</small><p style="line-height:1.65"><b>教培工作台试运行</b><br>第一周教材、作业与研讨已发布。请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p><p>登录后在学习中心展开「参考书目与阅读进度」，查看第一周六科书目和阅读范围。</p>
+        <a href="/academy/read">临时阅读教材</a><br><small>第一学期　 /　 第一、二周　六门共同必修课</small><p style="line-height:1.65"><b>第一、二周六科教材阅读安排</b><br>""" + r13.SUMMARY + """登录后可在线阅读或下载对应的 PDF。</p><p>请在 12 月 20 日 23:59 前逐科提交作业并核对回执（北京时间）。</p><p><a href="/academy/notice">查看试运行通知、每日安排与操作说明 →</a></p><p>登录后在学习中心展开「参考书目与阅读进度」，查看第一周六科书目和阅读范围。</p>
         <section><form id="login"><h2 id="mode">账号登录</h2><div id="credentials"><p>收到 JP27 开头账号的同学，请直接输入账号和初始密码登录，无需邀请码。首次登录后填写姓名并设置个人密码。</p>
         <label for="username" id="nl">姓名或登录账号</label><input id="username" autocomplete="username" maxlength="60" required>
         <div id="first" hidden><label for="invite">个人邀请码</label><input id="invite" placeholder="粘贴 TP- 开头的完整个人邀请码" autocomplete="off" spellcheck="false" autocapitalize="characters"></div>
@@ -686,14 +687,26 @@ async def student_page(req:Request):
     s=d['state']
     if s:s['replies']=p['state']['replies']
     cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf'],'revision':d['revision'],'state':s,'peerReceipts':peer_receipts,'receipts':p['receipts'],'replies':p['state']['replies']}
-    source=add_ref_panel(seminar_card(u,student_notice(bundle['student.html'])),dec19_reading_link()+ref_panel(reading_marks(u)));source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
+    source=add_ref_panel(seminar_card(u,student_notice(bundle['student.html'])),r13.notice(PREFIX)+dec19_reading_link()+ref_panel(reading_marks(u)));source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script src="'+PREFIX+'/asset/online.js"></script><script>',1)
     source=source.replace("function storageRead(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}","function storageRead(k){return ONLINE.state||null}")
+    if 'academy-r13' not in source:
+        source=re.sub(r'<body[^>]*>',lambda m:m[0]+r13.notice(PREFIX),source,count=1)
     source=source.replace("function storageWrite(k,v){try{localStorage.setItem(k,JSON.stringify(v));$('saveStatus').textContent='已保存至当前浏览器'}catch(e){$('saveStatus').textContent='无法本地保存，请立即导出'}}","function storageWrite(k,v){window.cloudQueue(v)}")
     source=source.replace('</body>','<script src="'+PREFIX+'/asset/student.js"></script></body>')
     return HTMLResponse(reading_page(source),headers={'Cache-Control':'private, no-store'})
 @app.get(PREFIX+'/book')
 async def book(req:Request):
-    who(req);return HTMLResponse(reading_page(bundle['book.html']))
+    who(req)
+    return HTMLResponse(r13.reader(PREFIX,True),headers={'Cache-Control':'private, no-store'})
+
+@app.get(PREFIX+'/book/pdf/{part}')
+async def book_pdf(req:Request,part:str):
+    from fastapi.responses import Response
+    who(req)
+    if part not in r13.BOOKS:raise HTTPException(404)
+    return Response(r13.asset(part),media_type='application/pdf',headers={
+        'Content-Disposition':f'attachment; filename="3HFIT_R13_{part}.pdf"',
+        'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 @app.get(PREFIX+'/asset/{name}')
 async def asset(req:Request,name:str):
     who(req)
@@ -830,12 +843,7 @@ async def w01_trial(req:Request):
     except HTTPException as exc:
         if exc.status_code==401:return RedirectResponse(PREFIX+'/',303)
         raise
-    import gzip, base64
-    data=os.getenv('ACADEMY_W01_REVIEW_R02','')+os.getenv('ACADEMY_W01_REVIEW_R02_END','')
-    if not data:
-        raise HTTPException(503,'试读内容暂不可用')
-    source=gzip.decompress(base64.b64decode(data,validate=True)).decode('utf-8')
-    return HTMLResponse(source,headers={'Cache-Control':'private, no-store'})
+    return RedirectResponse(PREFIX+'/book',303)
 
 def inbox_preview(u):
     if u['role']!='admin':return ''
@@ -936,7 +944,7 @@ async def admin(req:Request):
     content='<div class="row"><a href="'+PREFIX+'/staff">教师工作台</a><a href="'+PREFIX+'/discussion">学术研讨区</a><button id="reload">刷新</button></div><p class="muted">客观题成绩以正式提交时的服务器记录为准；出勤为学员自报，非会议软件自动签到。只显示有权限的学员。</p><section><div id="stats" class="grid"></div></section><section class="scroll"><table><thead><tr><th>学员 / 小组</th><th>本周作业</th><th>客观题</th><th>自评报告</th><th>最近保存</th><th>学业记录</th></tr></thead><tbody id="roster"></tbody></table><p id="msg" class="err"></p></section>'
     js='''const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function refresh(){try{let {students}=await api('/api/students');let completed=0,review=0,counts=0;let rows=students.map(s=>{let last={};for(let r of s.receipts)if(r.category==='assignment')last[r.subject]=r;let a=Object.values(last),n=a.length,score=a.reduce((v,r)=>v+r.data.score,0);counts+=n;completed+=n===6;let rv=s.receipts.some(r=>r.category==='review');review+=rv;return `<tr><td>${E(s.name)} / ${E(s.groupName)}</td><td>${n}/6章${a.some(x=>x.late)?' · 有迟交':''}</td><td>${n?score+'/'+n*11:'待提交'}</td><td>${rv?'已提交':'待提交'}</td><td>${E(s.exported||'暂无保存')}</td><td><a href="${cfg.prefix}/record/${encodeURIComponent(s.id)}">查看</a></td></tr>`});document.getElementById('roster').innerHTML=rows.join('')||'<tr><td colspan="6">暂无学员</td></tr>';document.getElementById('stats').innerHTML=`<div>学员<div class="metric">${students.length}</div></div><div>六科全部提交<div class="metric">${completed}</div></div><div>已提交章节<div class="metric">${counts}</div></div><div>自评报告<div class="metric">${review}</div></div>`;document.getElementById('msg').textContent=''}catch(e){document.getElementById('msg').textContent=e.message}}document.getElementById('reload').onclick=()=>location.reload();refresh();'''
     if u['role']=='admin':content=progress_panel()+'<section><a href="/academy/enrol">试运行通知 · 小组与邀请码 · 账号管理</a>　<a href="/emergence-admin">温故知新历史评价</a></section>'+content
-    return page('第一周 · 教培管理后台',inbox_preview(u)+dec19_reading_link()+w01_trial_link(u)+REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
+    return page('第一周 · 教培管理后台',r13.notice(PREFIX)+inbox_preview(u)+dec19_reading_link()+REF_STYLE+ref_panel()+seminar_staff_link()+content,u,js)
 
 @app.get(PREFIX+'/record/{uid}')
 async def record(req:Request,uid:str):
@@ -1007,7 +1015,7 @@ async def reply(req:Request):
 @app.get(PREFIX+'/staff')
 async def staff(req:Request):
     u=who(req,['admin','mentor']);cfg={'prefix':PREFIX,'user':public_user(u),'csrf':u['csrf']}
-    source=bundle['staff.html'].replace('<body>','<body>'+inbox_link(u)+seminar_staff_link(),1);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
+    source=bundle['staff.html'].replace('<body>','<body>'+r13.notice(PREFIX)+inbox_link(u)+seminar_staff_link(),1);source=source.replace('<script>','<script>window.ONLINE='+safejson(cfg)+';</script><script>',1).replace('</body>','<script src="'+PREFIX+'/asset/staff.js"></script></body>')
     # Separate local cache per authenticated account; remove cached student records on each reload.
     source=source.replace("const KEY='3hfit-w01-v2-staff'","const KEY='3hfit-w01-online-staff-'+ONLINE.user.id")
     source=source.replace("let current='';","let current='';st.students=[];st.replies=[];",1)
