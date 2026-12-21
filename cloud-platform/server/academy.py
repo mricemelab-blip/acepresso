@@ -697,7 +697,7 @@ async def student_page(req:Request):
 @app.get(PREFIX+'/book')
 async def book(req:Request):
     who(req)
-    return HTMLResponse(r13.reader(PREFIX,True),headers={'Cache-Control':'private, no-store'})
+    return HTMLResponse(r13.reader(PREFIX,True,req.query_params.get('part','0')),headers={'Cache-Control':'private, no-store'})
 
 @app.get(PREFIX+'/book/pdf/{part}')
 async def book_pdf(req:Request,part:str):
@@ -705,7 +705,7 @@ async def book_pdf(req:Request,part:str):
     who(req)
     if part not in r13.BOOKS:raise HTTPException(404)
     return Response(r13.asset(part),media_type='application/pdf',headers={
-        'Content-Disposition':f'attachment; filename="3HFIT_R13_{part}.pdf"',
+        'Content-Disposition':('attachment; filename="3HFIT_R16_upper.pdf"' if part=='upper' else f'attachment; filename="3HFIT_R13_{part}.pdf"'),
         'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 @app.get(PREFIX+'/asset/{name}')
 async def asset(req:Request,name:str):
