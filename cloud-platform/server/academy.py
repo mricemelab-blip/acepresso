@@ -705,7 +705,7 @@ async def book_pdf(req:Request,part:str):
     who(req)
     if part not in r13.BOOKS:raise HTTPException(404)
     return Response(r13.asset(part),media_type='application/pdf',headers={
-        'Content-Disposition':('attachment; filename="3HFIT_R16_upper.pdf"' if part=='upper' else f'attachment; filename="3HFIT_R13_{part}.pdf"'),
+        'Content-Disposition':(f'attachment; filename="3HFIT_R16_{part}.pdf"' if part in ('upper','full') else f'attachment; filename="3HFIT_R13_{part}.pdf"'),
         'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 @app.get(PREFIX+'/asset/{name}')
 async def asset(req:Request,name:str):

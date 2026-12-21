@@ -4,12 +4,12 @@ import os
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-BOOKS = {'full':'合订本 · 两周全文（原版）','upper':'上册 · 第一周（修订版）','lower':'下册 · 第二周'}
+BOOKS = {'full':'合订本 · 两周全文（第一周已修订）','upper':'上册 · 第一周（修订版）','lower':'下册 · 第二周'}
 TITLE = '第一、二周六科教材阅读安排'
-SUMMARY = '第一周直播请打开「上册 · 第一周（修订版）」。如已下载旧版上册，请重新下载。合订本保留原版，第一周以修订版上册为准。第二周仍使用下册。'
+SUMMARY = '合订本与上册的第一周内容已同步更新。可选「完整阅读」连续阅读两周内容，也可分周阅读上、下册。已下载旧版合订本或上册的同学，请重新下载所用版本。第二周内容未变，下册无须重下。'
 
 def asset(name):
-    if name in ('upper','week'):
+    if name in ('upper','week','reader','full'):
         folder = Path(__file__).with_name('r16')
         data = b''.join(p.read_bytes() for p in sorted(folder.glob(name+'.*.dat')))
         cipher = AESGCM(bytes.fromhex(os.environ['ACADEMY_W01_R16_KEY']))
@@ -39,7 +39,7 @@ def reader(prefix, signed, part='0'):
     links = ''.join(f'<a style="display:block;color:inherit;text-decoration:underline;padding:6px" href="{prefix}/book/pdf/{k}" download>{v} PDF ↓</a>' for k,v in BOOKS.items()) if signed else ''
     nav = f'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0">{links}<a style="display:block;color:inherit;padding:6px" href="{prefix}/">返回工作台</a></div>'
     if signed:
-        source = source.replace('onclick="mode(1)"',f'onclick="location.href=\'{prefix}/book?part=1\'"').replace('<div id="plan">','<div id="plan"><p>合订本为原版。第一周直播请使用修订版上册。</p>',1)
+        source = source.replace('onclick="mode(1)"',f'onclick="location.href=\'{prefix}/book?part=1\'"')
     return source.replace('<div id="subjects">',nav+'<div id="subjects">',1).replace('btn.onclick=topMenu;mode(0);',"""btn.onclick=topMenu;
 const chosenPart=new URLSearchParams(location.search).get('part');
 mode(['1','2'].includes(chosenPart)?Number(chosenPart):0);""",1)
